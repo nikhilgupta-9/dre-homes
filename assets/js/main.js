@@ -2,27 +2,38 @@
 const root = document.documentElement;
 
 /* ---- Popin live video agent (lazy loaded to eliminate TBT blocking) ---- */
-let popinLoaded = false;
+let popinLoaded = false,
+  popinLoading = false,
+  popinCallbacks = [];
 function loadPopin(cb) {
-  if (popinLoaded) return cb && cb();
-  popinLoaded = true;
+  if (cb) popinCallbacks.push(cb);
+  if (popinLoaded) {
+    popinCallbacks.splice(0).forEach((callback) => callback());
+    return;
+  }
+  if (popinLoading) return;
+  popinLoading = true;
   const p = document.createElement("script");
   p.src = "https://widget01.popin.to/js/widget.js";
   p.async = true;
+  p.fetchPriority = "low";
   p.onload = () => {
+    popinLoading = false;
+    popinLoaded = true;
     try {
       if (typeof popInWidgetInit === "function") {
         popInWidgetInit({ token: "13538", mode: "hidden" });
       }
-    } catch (e) {}
-    if (cb) cb();
+    } catch (error) {
+      console.error("Unable to initialize the live video agent widget.", error);
+    }
+    popinCallbacks.splice(0).forEach((callback) => callback());
+  };
+  p.onerror = () => {
+    popinLoading = false;
+    popinCallbacks.splice(0).forEach((callback) => callback());
   };
   document.body.appendChild(p);
-}
-if ("requestIdleCallback" in window) {
-  requestIdleCallback(() => setTimeout(loadPopin, 2500), { timeout: 4000 });
-} else {
-  window.addEventListener("load", () => setTimeout(loadPopin, 3000), { once: true });
 }
 function openPopin() {
   loadPopin(() => {

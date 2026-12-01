@@ -97,7 +97,8 @@
       return { groups, out };
     }
     let requestId = 0,
-      requestTimer = 0;
+      requestTimer = 0,
+      inputTimer = 0;
     function render(source) {
       const q = input.value;
       const { groups, out } = search(q, source || cfg.items);
@@ -169,6 +170,8 @@
       }, 180);
     }
     function hide() {
+      clearTimeout(inputTimer);
+      inputTimer = 0;
       box.classList.remove("open");
       open = false;
       input.setAttribute("aria-expanded", "false");
@@ -195,6 +198,19 @@
     });
     input.addEventListener("input", () => {
       if (suppress) return;
+      if (cfg.debounce) {
+        clearTimeout(inputTimer);
+        inputTimer = setTimeout(() => {
+          inputTimer = 0;
+          if (!open) show();
+          else {
+            render();
+            place();
+          }
+          updateSuggestions();
+        }, cfg.debounce);
+        return;
+      }
       if (!open) show();
       else {
         render();
@@ -203,6 +219,15 @@
       updateSuggestions();
     });
     input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && inputTimer) {
+        clearTimeout(inputTimer);
+        inputTimer = 0;
+        if (!open) show();
+        else {
+          render();
+          place();
+        }
+      }
       if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
         show();
         e.preventDefault();

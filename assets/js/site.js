@@ -304,11 +304,15 @@
      ===================================================================== */
   function makeList(o) {
     const grid = o.grid;
-    const templates = o.mode === "infinite" ? [...grid.querySelectorAll(":scope > template")]: [];
-    const items = templates.length
-      ? templates.map((template) => template.content.firstElementChild).filter(Boolean)
-      : [...grid.children].filter((el) => el.nodeType === 1);
+    const templates = [...grid.querySelectorAll(
+      o.mode === "infinite" ? ":scope > template" : ":scope > template[data-list-item]",
+    )];
+    const templateSet = new Set(templates);
+    const items = [...grid.children].flatMap((el) =>
+      templateSet.has(el) ? [...el.content.children] : [el],
+    );
     templates.forEach((template) => template.remove());
+    const hasTemplates = templates.length > 0;
     items.forEach((el, i) => (el.__i = i));
     const st = Object.assign({ page: 1, n: o.per || Infinity, sort: "" }, o.state || {});
     let view = [],
@@ -317,10 +321,6 @@
       view = items.filter((el) => o.test(el, st));
       const sorter = o.sorts && o.sorts[st.sort];
       if (sorter) view = view.slice().sort(sorter);
-      if (st.sort !== lastSort && o.mode !== "infinite") {
-        (sorter ? items.slice().sort(sorter) : items).forEach((el) => grid.appendChild(el));
-        lastSort = st.sort;
-      }
       let shown = view;
       if (o.mode === "pages") {
         st.pages = Math.max(1, Math.ceil(view.length / o.per));
@@ -328,7 +328,16 @@
         shown = view.slice((st.page - 1) * o.per, st.page * o.per);
       } else if (o.mode === "more" || o.mode === "infinite") shown = view.slice(0, st.n);
       const vis = new Set(shown);
-      if (o.mode === "infinite") {
+      if (hasTemplates && o.mode !== "infinite") {
+        items.forEach((el) => {
+          if (!vis.has(el) && el.parentNode === grid) el.remove();
+        });
+        shown.forEach((el, index) => {
+          el.hidden = false;
+          const current = grid.children[index];
+          if (current !== el) grid.insertBefore(el, current || null);
+        });
+      } else if (o.mode === "infinite") {
         items.forEach((el) => {
           if (!vis.has(el)) el.remove();
         });
@@ -342,6 +351,10 @@
           }
         });
       } else {
+        if (st.sort !== lastSort) {
+          (sorter ? items.slice().sort(sorter) : items).forEach((el) => grid.appendChild(el));
+          lastSort = st.sort;
+        }
         items.forEach((el) => (el.hidden = !vis.has(el)));
       }
       if (o.delay) shown.forEach((el, i) => (el.style.animationDelay = o.delay(i)));
@@ -2206,6 +2219,7 @@
         bedsOk(el, st.beds),
       sorts: PRICE_SORTS,
       render: (view, shown, st, scroll) => {
+        grid.setAttribute("aria-busy", "false");
         grid.className = "opg" + (st.view === "list" ? " list" : "");
         $("pjEmpty").hidden = view.length > 0;
         $("pjCount").innerHTML = view.length
@@ -2225,7 +2239,12 @@
       $("pjC").value = t.dataset.c;
       L.set("c", t.dataset.c, true);
     };
-    $("pjQ").oninput = (e) => L.set("q", e.target.value.trim());
+    let searchTimer;
+    $("pjQ").oninput = (e) => {
+      grid.setAttribute("aria-busy", "true");
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => L.set("q", e.target.value.trim()), 220);
+    };
     $("pjC").onchange = (e) => L.set("c", e.target.value);
     $("pjP").onchange = (e) => L.set("p", e.target.value);
     $("pjS").onchange = (e) => L.set("sort", e.target.value);
@@ -2246,6 +2265,7 @@
     };
     pagerClick(L, $("pjPager"), true);
     function clear() {
+      clearTimeout(searchTimer);
       Object.assign(L.st, { q: "", c: "", p: "", page: 1 });
       L.st.beds.clear();
       ["pjQ", "pjC", "pjP"].forEach((id) => ($(id).value = ""));
@@ -2259,6 +2279,7 @@
     const comms = Object.keys(cc).filter((c) => c !== "Other Dubai");
     SUGS.push({
       input: "pjQ",
+      debounce: 220,
       anchor: ".fsearch",
       minW: 380,
       popTitle: "Top communities",
@@ -3354,6 +3375,7 @@
         za: (a, b) => plain(b.querySelector("h3")).localeCompare(plain(a.querySelector("h3"))),
       },
       render: (view, shown, st) => {
+        grid.setAttribute("aria-busy", "false");
         L.items.forEach((el) =>
           el.classList.toggle("top", el.dataset.top !== undefined && st.sort === "feat" && !st.q && !st.l),
         );
@@ -3372,10 +3394,16 @@
     }
     $("dvSearch").onsubmit = (e) => {
       e.preventDefault();
+      clearTimeout(searchTimer);
       L.set("q", $("dvQ").value.trim());
       $("directory").scrollIntoView({ behavior: "smooth" });
     };
-    $("dvQ").oninput = (e) => L.set("q", e.target.value.trim());
+    let searchTimer;
+    $("dvQ").oninput = (e) => {
+      grid.setAttribute("aria-busy", "true");
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => L.set("q", e.target.value.trim()), 220);
+    };
     if (az) {
       az.onclick = (e) => {
         const b = e.target.closest("button");
@@ -3394,6 +3422,7 @@
       L.draw();
     };
     $("dvClear").onclick = () => {
+      clearTimeout(searchTimer);
       L.st.l = "";
       $("dvQ").value = "";
       if (az) $$("button", az).forEach((x, i) => x.classList.toggle("on", i === 0));
@@ -3401,7 +3430,7 @@
     };
     const dv = (c) => ({
       t: plain(c.querySelector("h3")),
-      s: c.querySelector("p").textContent.trim(),
+      s: c.querySelector("p")?.textContent.trim() || "",
       g: "Developers",
       img: c.querySelector("img").src,
       logo: 1,
@@ -3409,6 +3438,7 @@
     });
     SUGS.push({
       input: "dvQ",
+      debounce: 220,
       popTitle: "Top partners",
       per: 8,
       max: 8,

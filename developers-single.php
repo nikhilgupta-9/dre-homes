@@ -306,10 +306,11 @@ include('common/header.php');
         </div>
 
         <div class="opg" id="pjGrid" aria-live="polite">
-          <?php foreach ($data['projects'] as $prj): 
+          <?php foreach ($data['projects'] as $idx => $prj):
             $wa_msg = rawurlencode("Hi DRE, I'm interested in {$prj['name']} by {$dev['dev_heading']} ({$prj['community']}).");
             $wa_link = "https://wa.me/{$prj['whatsapp']}?text={$wa_msg}";
           ?>
+          <?php if ($idx >= 12): ?><template data-list-item><?php endif; ?>
           <article
             class="oc"
             data-c="<?= htmlspecialchars($prj['community']) ?>"
@@ -325,6 +326,7 @@ include('common/header.php');
                 src="<?= htmlspecialchars($prj['image']) ?>"
                 alt="<?= htmlspecialchars($prj['name']) ?>"
                 loading="lazy"
+                decoding="async"
               />
               <span class="badge"><?= htmlspecialchars($prj['status']) ?></span>
               <span class="oc-loc">
@@ -364,6 +366,7 @@ include('common/header.php');
               </div>
             </div>
           </article>
+          <?php if ($idx >= 12): ?></template><?php endif; ?>
           <?php endforeach; ?>
         </div>
         <div class="op-empty glass" id="pjEmpty" hidden="">

@@ -132,7 +132,7 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
         var base_url = '<?= BASE_URL ?>';
     </script>
 
-    <!-- Google Tag Manager (deferred to after load for 0 TBT) -->
+    <!-- Google Tag Manager (deferred until the browser is idle) -->
     <script>
         window.dataLayer = window.dataLayer || [];
         window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
@@ -143,10 +143,17 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
                 s.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-NDFF757K';
                 document.head.appendChild(s);
             }
+            function scheduleGTM() {
+                if ('requestIdleCallback' in window) {
+                    window.requestIdleCallback(loadGTM, { timeout: 3000 });
+                } else {
+                    window.setTimeout(loadGTM, 2000);
+                }
+            }
             if (document.readyState === 'complete') {
-                setTimeout(loadGTM, 500);
+                scheduleGTM();
             } else {
-                window.addEventListener('load', function() { setTimeout(loadGTM, 500); }, { once: true });
+                window.addEventListener('load', scheduleGTM, { once: true });
             }
         })();
     </script>

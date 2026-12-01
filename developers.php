@@ -106,15 +106,15 @@ include('common/header.php');
     <p class="dv-count" id="dvCount"></p>
     <div class="dv-grid" id="dvGrid" aria-live="polite">
       <?php foreach ($data['developers'] as $idx => $d):
-        $isHidden = ($idx >= 24) ? 'hidden=""' : '';
         $isTop = $d['is_top'];
         $topRankAttr = $d['top'] !== null ? 'data-top="' . (int) $d['top'] . '"' : '';
         ?>
+        <?php if ($idx >= 24): ?><template data-list-item><?php endif; ?>
         <a class="dv <?= $isTop ? 'top' : '' ?>" href="<?= htmlspecialchars($d['url']) ?>" <?= $topRankAttr ?>
-          data-l="<?= htmlspecialchars($d['letter']) ?>" <?= $isHidden ?>>
+          data-l="<?= htmlspecialchars($d['letter']) ?>">
           <div class="dv-logo">
             <img src="<?= htmlspecialchars($d['logo']) ?>" alt="<?= htmlspecialchars($d['name']) ?> logo"
-              loading="lazy" />
+              loading="lazy" decoding="async" />
           </div>
           <div class="dv-b">
             <h3><?= htmlspecialchars($d['name']) ?></h3>
@@ -124,6 +124,7 @@ include('common/header.php');
             <em>View developer →</em>
           </div>
         </a>
+        <?php if ($idx >= 24): ?></template><?php endif; ?>
       <?php endforeach; ?>
     </div>
     <div class="op-empty glass" id="dvEmpty" hidden="">

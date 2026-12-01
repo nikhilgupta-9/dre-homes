@@ -41,6 +41,22 @@
       return [];
     }
   };
+  const saveWishlist = (slugs) => {
+    const d = new Date();
+    d.setTime(d.getTime() + 365 * 24 * 60 * 60 * 1000);
+    const secure = location.protocol === "https:" ? "; Secure" : "";
+    const cookie = WISH_COOKIE + "=" + encodeURIComponent(JSON.stringify(slugs)) +
+      "; expires=" + d.toUTCString() + "; path=/; SameSite=Lax" + secure;
+    const hostname = location.hostname.toLowerCase();
+    if (hostname === "drehomes.com" || hostname.endsWith(".drehomes.com")) {
+      document.cookie = WISH_COOKIE + "=; Max-Age=0; path=/; SameSite=Lax" + secure;
+      document.cookie = cookie + "; Domain=.drehomes.com";
+      return;
+    }
+    setCookie(WISH_COOKIE, JSON.stringify(slugs), 365);
+  };
+  const savedWishlist = wishlistSlugs();
+  if (savedWishlist.length) saveWishlist(savedWishlist);
   const syncWishBadge = (count) => {
     const badge = $("navWishCount");
     if (badge) {
@@ -2368,7 +2384,7 @@
     const toggle = (u) => {
       const adding = !favs.has(u);
       adding ? favs.add(u) : favs.delete(u);
-      setCookie(WISH_COOKIE, JSON.stringify([...favs]), 365);
+      saveWishlist([...favs]);
       paint();
       onChange();
       const wishEndpoint = (typeof base_url !== "undefined" ? base_url : "/") + "ajax/wishlist_frm.php";
@@ -3783,7 +3799,7 @@ document.addEventListener('DOMContentLoaded', function () {
     undoItems = list.map((x) => x);
     const removedSlugs = list.map((x) => x.slug);
     const favs = wishlistSlugs().filter((s) => !removedSlugs.includes(s));
-    setCookie(WISH_COOKIE, JSON.stringify(favs), 365);
+    saveWishlist(favs);
     syncWishBadge(favs.length);
     items = items.filter((x) => list.indexOf(x) < 0);
     removedSlugs.forEach((s) => logAction(s, "remove"));
@@ -3820,7 +3836,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
   undoBtn.onclick = () => {
     const restore = wishlistSlugs().concat(undoItems.map((x) => x.slug));
-    setCookie(WISH_COOKIE, JSON.stringify([...new Set(restore)]), 365);
+    saveWishlist([...new Set(restore)]);
     syncWishBadge(restore.length);
     items = items.concat(undoItems);
     undoItems.forEach((x) => logAction(x.slug, "add"));

@@ -152,6 +152,7 @@ $dre_menu = [
 		]],
 		['SEO Meta Tags', 'bi-tags', 'manage-tags.php', ['manage-tags.php', 'edit-tags.php']],
 		['Website Theme', 'bi-palette', 'manage-theme.php', ['manage-theme.php'], 'only' => 1],
+		['Blocked IPs & Spam', 'bi-shield-exclamation', 'manage-blocked-ips.php', ['manage-blocked-ips.php'], 'only' => 1],
 		['Header & Footer', 'bi-window-desktop', [
 			['Header Info', 'edit-header-info.php' . $dre_edit, ['edit-header-info.php']],
 			['Footer Info', 'edit-footer-info.php' . $dre_edit, ['edit-footer-info.php']],

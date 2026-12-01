@@ -397,6 +397,8 @@ include('common/header.php');
 
 Every form posts to a real endpoint; no form may only show a fake "thank you".
 
+**Site-wide spam controls:** Public PHP requests check `tbl_blocked_ips` in `db/config.php`; super admins manage the list at Admin > Settings > Blocked IPs & Spam. All `POST` requests to `ajax/*_frm.php` share a limit of 10 submissions per IP per 10 minutes. Apply `db/migrations/015_site_ip_blocking_and_form_rate_limit.sql` before deploying these controls. The reported spam IP is inserted by that migration.
+
 **Endpoint (`ajax/<name>_frm.php`):**
 1. Accept `POST` only; reply with JSON `{"status": "success" | "error", "msg": "..."}` and a matching HTTP code.
 2. Validate every field on the server (required, email format, phone format, length, allowed values such as the list of open positions).

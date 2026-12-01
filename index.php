@@ -152,7 +152,7 @@ include('common/header.php');
       <div class="hero-stats glass">
         <div><strong class="gold-text">2,400+</strong>Live listings</div>
         <div><strong class="gold-text">650+</strong>Off-plan projects</div>
-        <div><strong class="gold-text">4.9★</strong>Google rating</div>
+        <div><strong class="gold-text">4.5★</strong>Google rating</div>
       </div>
     </div>
     <div style="position: relative">
@@ -452,14 +452,14 @@ include('common/header.php');
       <a class="btn btn-glass" href="<?= page_link('developers') ?>">View all developers →</a>
     </div>
   </div>
-  <div class="dev-track reveal">
+  <div class="dev-track">
     <div class="dev-row">
       <?php
       // The row is printed twice so the marquee loops seamlessly; the copy is hidden from screen readers
       foreach ([false, true] as $dup) {
         foreach ($home_devs as $row) {
           $dev_name = $row['dev_homp_img_alt'] ?: $row['dev_heading']; ?>
-          <a class="dev glass" href="<?= BASE_URL ?>developer/<?= e($row['dev_slug']) ?>" <?= $dup ? 'aria-hidden="true" tabindex="-1"' : '' ?> title="<?= e($dev_name) ?> projects"><img
+          <a class="dev glass<?= $row['dev_slug'] === 'beyond' ? ' dev-beyond' : '' ?>" href="<?= BASE_URL ?>developer/<?= e($row['dev_slug']) ?>" <?= $dup ? 'aria-hidden="true" tabindex="-1"' : '' ?> title="<?= e($dev_name) ?> projects"><img
               src="<?= e(dre_img(BASE_URL_IMG . 'developer/homepage-image/' . $row['dev_homp_img'], 250)) ?>"
               alt="<?= $dup ? '' : e($dev_name) ?>" loading="lazy" width="180" height="60" /><span>View projects →</span></a>
         <?php }

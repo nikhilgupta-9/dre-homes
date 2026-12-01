@@ -1048,8 +1048,9 @@ body.menu-open .dock {
   display: flex;
   width: max-content;
   animation: scroll 45s linear infinite;
+  backface-visibility: hidden;
+  will-change: transform;
 }
-.dev-track:hover .dev-row,
 .dev-row:focus-within {
   animation-play-state: paused;
 }
@@ -1076,6 +1077,18 @@ body.menu-open .dock {
   filter: var(--dev-filter);
   opacity: 0.72;
   transition: 0.35s;
+}
+.dev-beyond {
+  padding-right: 12px;
+  padding-left: 12px;
+}
+.dev-beyond img {
+  width: 180px;
+  height: 42px;
+  max-width: 100%;
+  max-height: none;
+  object-fit: cover;
+  object-position: center;
 }
 .dev span {
   font-size: 10px;
@@ -1106,7 +1119,7 @@ body.menu-open .dock {
 }
 @keyframes scroll {
   to {
-    transform: translateX(-50%);
+    transform: translate3d(-50%, 0, 0);
   }
 }
 .excl {
@@ -1216,6 +1229,9 @@ body.menu-open .dock {
   .dev img {
     max-width: 110px;
     max-height: 34px;
+  }
+  .dev-beyond img {
+    height: 34px;
   }
   .ex {
     grid-template-columns: 1fr;

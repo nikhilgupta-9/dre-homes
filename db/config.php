@@ -33,3 +33,4 @@ if (!$conn) {
 mysqli_set_charset($conn, 'utf8mb4');
 $date = date('Y-m-d H:i:s');
 include('functions.php');
+enforce_site_request_security();

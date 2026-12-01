@@ -1,530 +1,298 @@
 	<?php
 
-	function generateProjectDetailSchema($home_meta, $header_details, $footer_info, $breadcrumbs, $proj_detail, $images, $category_slug, $slug, $meta_tags) {
-		// Case 1: If slug is empty, return dynamic Organization schema
-		if (empty($slug)) {
-			ob_start();
-			?>
-	<script type="application/ld+json">
-	{
-	"@context": "https://schema.org",
-	"@graph": [
-		{
-		"@type": "Organization",
-		"name": "<?= $home_meta['meta_title'] ?>",
-		"url": "<?= BASE_URL ?>",
-		"logo": "<?= BASE_URL ?>images/dre-logo.png",
-		"description": "<?= $home_meta['meta_description'] ?>",
-		"sameAs": [
-			"<?= $header_details['header_instagram_link'] ?>",
-			"<?= $header_details['header_fb_link'] ?>",
-			"<?= $header_details['header_youtube_link'] ?>",
-			"https://www.linkedin.com/company/drehomes-real-estate-brokers/"
-		],
-		"address": [
-			"<?= $footer_info['footer_address'] ?>",
-			"<?= $footer_info['footer_address2'] ?>"
-		],
-		"contactPoint": {
-			"@type": "ContactPoint",
-			"contactType": "customer service",
-			"telephone": "<?= $footer_info['footer_contact_number2'] ?>",
-			"email": "<?= $footer_info['footer_email_id'] ?>",
-			"areaServed": "AE",
-			"availableLanguage": ["English", "Arabic"]
-		},
-		"foundingDate": "2007-01-01",
-		"foundingLocation": {
-			"@type": "Place",
-			"name": "Dubai, United Arab Emirates"
-		},
-		"founder": [
-			{ "@type": "Person", "name": "Qurat Ul Ain" },
-			{ "@type": "Person", "name": "Mudasir Wani" }
-		],
-		"employee": [
-			{
-			"@type": "Person",
-			"name": "Mudasir Wani",
-			"jobTitle": "Chief Executive Officer"
-			},
-			{
-			"@type": "Person",
-			"name": "Qurat Ul Ain",
-			"jobTitle": "Chief Learning Officer"
-			}
-		]
-		},
-		{
-		"@type": "BreadcrumbList",
-		"itemListElement": [
-			<?php foreach ($breadcrumbs as $index => $breadcrumb): ?>
-			{
-			"@type": "ListItem",
-			"position": <?= $index + 1 ?>,
-			"name": "<?= htmlspecialchars($breadcrumb['name'], ENT_QUOTES) ?>",
-			"item": "<?= $breadcrumb['url'] ?>"
-			}<?= $index < count($breadcrumbs) - 1 ? ',' : '' ?>
-			<?php endforeach; ?>
-		]
-		}
-	]
-	}
-	</script>
-	<?php
-			return ob_get_clean();
-		}
+	function generateProjectDetailSchema($home_meta, $header_details, $footer_info, $breadcrumbs, $proj_detail, $images, $category_slug, $slug, $meta_tags)
+{
+	$home_meta = is_array($home_meta) ? $home_meta : [];
+	$header_details = is_array($header_details) ? $header_details : [];
+	$footer_info = is_array($footer_info) ? $footer_info : [];
+	$breadcrumbs = is_array($breadcrumbs) ? $breadcrumbs : [];
+	$proj_detail = is_array($proj_detail) ? $proj_detail : [];
+	$images = is_array($images) ? $images : [];
+	$meta_tags = is_array($meta_tags) ? $meta_tags : [];
+	$slug = trim((string) $slug, '/');
+	$organization_url = rtrim(BASE_URL, '/') . '/';
+	$page_url = $slug === '' ? $organization_url : $organization_url . $slug;
+	$organization_name = trim((string) ($home_meta['meta_title'] ?? '')) ?: 'DRE Homes Real Estate';
+	$logo_url = $organization_url . 'images/dre-logo.png';
 
-		// Case 2: Static Pages
-		$static_slugs = [
-			'offplan-properties',
-			'developer',
-			'community',
-			'our-blogs',
-			'buy-property',
-			'rent-property',
-			'international-properties',
-			'ready-to-move-in',
-			'services/property-and-investment-consultancy',
-			'services/mortgage-advisory',
-			'services/relocation-service',
-			'services/bank-account-opening',
-			'services/business-licenses',
-			'services/book-valuation',
-			'mortgage-calculator',
-			'golden-visa',
-			'buyer-guide',
-			'company-news',
-			'seller-guide',
-			'tenant-guide',
-			'landlord-guide',
-			'our-media',
-			'our-agents',
-			'clients-testimonials',
-			'our-awards',
-			'careers',
-			'message-from-co-founder-and-clo',
-			'message-from-co-founder-and-ceo'
+	$organization = [
+		'@type' => 'Organization',
+		'@id' => $organization_url . '#organization',
+		'name' => $organization_name,
+		'url' => $organization_url,
+		'logo' => ['@type' => 'ImageObject', 'url' => $logo_url],
+		'foundingDate' => '2007-01-01',
+		'foundingLocation' => ['@type' => 'Place', 'name' => 'Dubai, United Arab Emirates'],
+		'founder' => [
+			['@type' => 'Person', 'name' => 'Qurat Ul Ain'],
+			['@type' => 'Person', 'name' => 'Mudasir Wani'],
+		],
+		'employee' => [
+			['@type' => 'Person', 'name' => 'Mudasir Wani', 'jobTitle' => 'Chief Executive Officer'],
+			['@type' => 'Person', 'name' => 'Qurat Ul Ain', 'jobTitle' => 'Chief Learning Officer'],
+		],
+	];
+	$organization_description = trim((string) ($home_meta['meta_description'] ?? ''));
+	if ($organization_description !== '') {
+		$organization['description'] = $organization_description;
+	}
+
+	$organization_addresses = [];
+	foreach (['footer_address', 'footer_address2'] as $address_field) {
+		$street_address = trim((string) ($footer_info[$address_field] ?? ''));
+		if ($street_address !== '') {
+			$organization_addresses[] = [
+				'@type' => 'PostalAddress',
+				'streetAddress' => $street_address,
+				'addressLocality' => 'Dubai',
+				'addressRegion' => 'Dubai',
+				'addressCountry' => 'AE',
+			];
+		}
+	}
+	if ($organization_addresses) {
+		$organization['address'] = count($organization_addresses) === 1
+			? $organization_addresses[0]
+			: $organization_addresses;
+	}
+
+	$same_as = array_values(array_filter([
+		$header_details['header_instagram_link'] ?? '',
+		$header_details['header_fb_link'] ?? '',
+		$header_details['header_youtube_link'] ?? '',
+		'https://www.linkedin.com/company/drehomes-real-estate-brokers/',
+	], static function ($url) {
+		return is_string($url) && filter_var($url, FILTER_VALIDATE_URL);
+	}));
+	if ($same_as) {
+		$organization['sameAs'] = $same_as;
+	}
+
+	$contact = [];
+	$telephone = trim((string) ($footer_info['footer_contact_number2'] ?? ''));
+	$email = trim((string) ($footer_info['footer_email_id'] ?? ''));
+	if ($telephone !== '') {
+		$contact['telephone'] = $telephone;
+	}
+	if (filter_var($email, FILTER_VALIDATE_EMAIL)) {
+		$contact['email'] = $email;
+	}
+	if ($contact) {
+		$organization['contactPoint'] = array_merge([
+			'@type' => 'ContactPoint',
+			'contactType' => 'customer service',
+			'areaServed' => 'AE',
+			'availableLanguage' => ['English', 'Arabic'],
+		], $contact);
+	}
+
+	$graph = [$organization];
+	$page_entity = null;
+	$page_type = 'WebPage';
+	$breadcrumb_items = [];
+	foreach ($breadcrumbs as $breadcrumb) {
+		if (!is_array($breadcrumb)) {
+			continue;
+		}
+		$name = trim((string) ($breadcrumb['name'] ?? ''));
+		$url = trim((string) ($breadcrumb['url'] ?? ''));
+		if ($name === '' || !filter_var($url, FILTER_VALIDATE_URL)) {
+			continue;
+		}
+		$breadcrumb_items[] = [
+			'@type' => 'ListItem',
+			'position' => count($breadcrumb_items) + 1,
+			'name' => $name,
+			'item' => $url,
 		];
-
-		if (in_array($slug, $static_slugs)) {
-			ob_start();
-			?>
-	<script type="application/ld+json">
-	{
-	"@context": "https://schema.org",
-	"@graph": [
-		{
-		"@type": "WebPage",
-		"url": "<?= BASE_URL . $slug ?>",
-		"name": "<?= htmlspecialchars($meta_tags['meta_title']) ?>",
-		"description": "<?= htmlspecialchars($meta_tags['meta_description']) ?>",
-		"publisher": {
-			"@type": "Organization",
-			"name": "<?= $home_meta['meta_title'] ?>",
-			"url": "<?= BASE_URL ?>",
-			"logo": {
-			"@type": "ImageObject",
-			"url": "<?= BASE_URL ?>images/dre-logo.png"
-			},
-			"sameAs": [
-			"<?= $header_details['header_instagram_link'] ?>",
-			"<?= $header_details['header_fb_link'] ?>",
-			"<?= $header_details['header_youtube_link'] ?>",
-			"https://www.linkedin.com/company/drehomes-real-estate-brokers/"
-			],
-			"address": {
-			"@type": "PostalAddress",
-			"streetAddress": "<?= $footer_info['footer_address'] ?>",
-			"addressLocality": "Dubai",
-			"addressRegion": "Dubai",
-			"postalCode": "00000",
-			"addressCountry": "AE"
-			},
-			"contactPoint": [
-			{
-				"@type": "ContactPoint",
-				"contactType": "customer service",
-				"telephone": "<?= $footer_info['footer_contact_number2'] ?>",
-				"email": "<?= $footer_info['footer_email_id'] ?>",
-				"areaServed": "AE",
-				"availableLanguage": ["English", "Arabic"]
-			}
-			]
-		},
-		"mainEntityOfPage": {
-			"@type": "WebPage"
-		},
-		"image": "<?= BASE_URL_IMG . 'meta/' . $home_meta['meta_og_img'] ?>"
-		},
-		{
-		"@type": "BreadcrumbList",
-		"itemListElement": [
-			<?php foreach ($breadcrumbs as $index => $breadcrumb): ?>
-			{
-			"@type": "ListItem",
-			"position": <?= $index + 1 ?>,
-			"name": "<?= htmlspecialchars($breadcrumb['name'], ENT_QUOTES) ?>",
-			"item": "<?= $breadcrumb['url'] ?>"
-			}<?= $index < count($breadcrumbs) - 1 ? ',' : '' ?>
-			<?php endforeach; ?>
-		]
-		}
-	]
 	}
-	</script>
-	<?php
-			return ob_get_clean();
-		}
-		
-		// ✅ Case: Developer Detail Page (Dynamic)
-	elseif (preg_match('/^developer\/(.+)$/', $slug, $matches)) {
-		$developer_slug = $matches[1];
-		ob_start();
-		?>
-	<script type="application/ld+json">
-	{
-	"@context": "https://schema.org",
-	"@graph": [
-		{
-		"@type": "Organization",
-		"name": "<?= htmlspecialchars($home_meta['meta_title']) ?>",
-		"description": "<?= htmlspecialchars($home_meta['meta_description']) ?>",
-		"logo": "<?= BASE_URL ?>images/dre-logo.png",
-		"image": "<?= BASE_URL_IMG ?>meta/<?= $home_meta['meta_og_img'] ?>",
-		"url": "<?= BASE_URL ?>",
-		"sameAs": [
-			"<?= $header_details['header_instagram_link'] ?>",
-			"<?= $header_details['header_fb_link'] ?>",
-			"<?= $header_details['header_youtube_link'] ?>",
-			"https://www.linkedin.com/company/drehomes-real-estate-brokers/"
-		],
-		"telephone": "<?= $footer_info['footer_contact_number2'] ?>",
-		"email": "<?= $footer_info['footer_email_id'] ?>",
-		"address": [
-			"<?= $footer_info['footer_address'] ?>",
-			"<?= $footer_info['footer_address2'] ?>"
-		]
-		},
-		{
-		"@type": "BreadcrumbList",
-		"itemListElement": [
-			<?php foreach ($breadcrumbs as $index => $breadcrumb): ?>
-			{
-			"@type": "ListItem",
-			"position": <?= $index + 1 ?>,
-			"item": {
-				"@id": "<?= $breadcrumb['url'] ?>",
-				"name": "<?= htmlspecialchars($breadcrumb['name'], ENT_QUOTES) ?>"
-			}
-			}<?= $index < count($breadcrumbs) - 1 ? ',' : '' ?>
-			<?php endforeach; ?>
-		]
-		},
-		{
-		"@type": "Organization",
-		"name": "<?= htmlspecialchars($meta_tags['meta_title']) ?>",
-		"description": "<?= htmlspecialchars($meta_tags['meta_description']) ?>",
-		"url": "<?= BASE_URL . $slug ?>",
-		"image": "<?= BASE_URL_IMG . 'meta/' . $home_meta['meta_og_img'] ?>",
-		"mainEntityOfPage": {
-			"@type": "WebPage",
-			"@id": "<?= BASE_URL . $slug ?>"
-		}
-		}
-	]
-	}
-	</script>
-	<?php
-		return ob_get_clean();
+	if ($breadcrumb_items) {
+		$graph[] = ['@type' => 'BreadcrumbList', 'itemListElement' => $breadcrumb_items];
 	}
 
-
-		// Case 3: Blog Detail Page
-		elseif (preg_match('/^our-blogs\/(.+)$/', $slug, $matches)) {
-			$blog_slug = $matches[1];
-			ob_start();
-			?>
-	<script type="application/ld+json">
-	{
-	"@context": "https://schema.org",
-	"@graph": [
-		{
-		"@type": "Organization",
-		"name": "<?= $home_meta['meta_title'] ?>",
-		"url": "<?= BASE_URL ?>",
-		"logo": "<?= BASE_URL ?>images/dre-logo.png",
-		"description": "<?= $home_meta['meta_description'] ?>",
-		"sameAs": [
-			"<?= $header_details['header_instagram_link'] ?>",
-			"<?= $header_details['header_fb_link'] ?>",
-			"<?= $header_details['header_youtube_link'] ?>"
-		],
-		"contactPoint": {
-			"@type": "ContactPoint",
-			"telephone": "<?= $footer_info['footer_contact_number2'] ?>",
-			"contactType": "sales",
-			"email": "<?= $footer_info['footer_email_id'] ?>",
-			"areaServed": "AE"
-		},
-		"address": {
-			"@type": "PostalAddress",
-			"streetAddress": "<?= $footer_info['footer_address'] ?>",
-			"addressLocality": "Dubai",
-			"addressCountry": "AE"
-		}
-		},
-		{
-		"@type": "BreadcrumbList",
-		"itemListElement": [
-			{
-			"@type": "ListItem",
-			"position": 1,
-			"name": "Home",
-			"item": "<?= BASE_URL ?>"
-			},
-			{
-			"@type": "ListItem",
-			"position": 2,
-			"name": "Our Blogs",
-			"item": "<?= BASE_URL ?>our-blogs/"
-			},
-			{
-			"@type": "ListItem",
-			"position": 3,
-			"name": "<?= htmlspecialchars($meta_tags['meta_title']) ?>",
-			"item": "<?= BASE_URL . $slug ?>"
-			}
-		]
-		},
-		{
-		"@type": "BlogPosting",
-		"headline": "<?= htmlspecialchars($meta_tags['meta_title']) ?>",
-		"description": "<?= htmlspecialchars($meta_tags['meta_description']) ?>",
-		"image": "<?= BASE_URL_IMG . 'meta/' . $home_meta['meta_og_img'] ?>",
-		"author": {
-			"@type": "Organization",
-			"name": "<?= $home_meta['meta_title'] ?>",
-			"logo": {
-			"@type": "ImageObject",
-			"url": "<?= BASE_URL ?>images/dre-logo.png"
-			}
-		},
-		"mainEntityOfPage": {
-			"@type": "WebPage",
-			"@id": "<?= BASE_URL . $slug ?>"
-		}
-		}
-	]
+	$page_name = trim((string) ($meta_tags['meta_title'] ?? '')) ?: $organization_name;
+	$page_description = trim((string) ($meta_tags['meta_description'] ?? ''));
+	$page_image = trim((string) ($meta_tags['meta_og_img'] ?? $home_meta['meta_og_img'] ?? ''));
+	if ($page_image === '') {
+		$page_image = trim((string) ($home_meta['meta_og_img'] ?? ''));
 	}
-	</script>
-	<?php
-			return ob_get_clean();
-		}
+	if ($page_image !== '' && !preg_match('#^https?://#i', $page_image)) {
+		$page_image = BASE_URL_IMG . 'meta/' . rawurlencode(basename($page_image));
+	}
 
-		// ✅ Case 3.1: Company News Single Page (Updated Dynamic)
-		elseif (preg_match('/^company-news\/(.+)$/', $slug, $matches)) {
-			$news_slug = $matches[1];
-			ob_start();
-			?>
-	<script type="application/ld+json">
-	{
-	"@context": "https://schema.org",
-	"@graph": [
-		{
-		"@type": "Organization",
-		"name": "<?= $home_meta['meta_title'] ?>",
-		"description": "<?= $home_meta['meta_description'] ?>",
-		"logo": "<?= BASE_URL ?>images/dre-logo.png",
-		"image": "<?= BASE_URL_IMG ?>meta/<?= $home_meta['meta_og_img'] ?>",
-		"url": "<?= BASE_URL ?>",
-		"sameAs": [
-			"<?= $header_details['header_instagram_link'] ?>",
-			"<?= $header_details['header_fb_link'] ?>",
-			"<?= $header_details['header_youtube_link'] ?>",
-			"https://www.linkedin.com/company/drehomes-real-estate-brokers/"
-		],
-		"telephone": "<?= $footer_info['footer_contact_number2'] ?>",
-		"email": "<?= $footer_info['footer_email_id'] ?>",
-		"address": [
-			"<?= $footer_info['footer_address'] ?>",
-			"<?= $footer_info['footer_address2'] ?>"
-		]
-		},
-		{
-		"@type": "BreadcrumbList",
-			"itemListElement": [
-			{
-				"@type": "ListItem",
-				"position": 1,
-				"item": {
-				"@id": "<?= BASE_URL ?>",
-				"name": "Home"
+	if ($slug === '') {
+		$graph[] = [
+			'@type' => 'WebSite',
+			'@id' => $organization_url . '#website',
+			'url' => $organization_url,
+			'name' => $organization_name,
+			'publisher' => ['@id' => $organization_url . '#organization'],
+		];
+		$page_name = $organization_name;
+	} else {
+		$static_slugs = [
+			'offplan-properties', 'developer', 'developers', 'community', 'communities',
+			'our-blogs', 'blogs', 'buy-property', 'rent-property', 'international-properties',
+			'ready-to-move-in', 'residential-properties', 'commercial-properties', 'property-management',
+			'property-investment-consultancy', 'mortgage-advisory', 'relocation-service',
+			'bank-account-opening', 'business-licenses', 'book-valuation',
+			'services/property-and-investment-consultancy',
+			'services/mortgage-advisory', 'services/relocation-service', 'services/bank-account-opening',
+			'services/business-licenses', 'services/book-valuation', 'mortgage-calculator',
+			'golden-visa', 'buyer-guide', 'company-news', 'seller-guide', 'tenant-guide',
+			'landlord-guide', 'about-us', 'brand-video', 'our-media', 'podcast', 'our-team',
+			'our-agents', 'clients-testimonials', 'our-awards', 'careers',
+			'message-from-co-founder-and-clo', 'message-from-co-founder-and-ceo',
+		];
+		$is_directory = in_array($slug, $static_slugs, true);
+
+		if (preg_match('#^(developer|developers)/(.+)$#', $slug)) {
+			$developer = [
+				'@type' => 'Organization',
+				'@id' => $page_url . '#developer',
+				'name' => $page_name,
+				'url' => $page_url,
+			];
+			if ($page_description !== '') {
+				$developer['description'] = $page_description;
+			}
+			if ($page_image !== '') {
+				$developer['image'] = $page_image;
+			}
+			$graph[] = $developer;
+		} elseif (preg_match('#^(community|communities)/(.+)$#', $slug)) {
+			$community = [
+				'@type' => 'Place',
+				'@id' => $page_url . '#community',
+				'name' => $page_name,
+				'url' => $page_url,
+			];
+			if ($page_description !== '') {
+				$community['description'] = $page_description;
+			}
+			if ($page_image !== '') {
+				$community['image'] = $page_image;
+			}
+			$graph[] = $community;
+		} elseif (preg_match('#^(our-blogs|blogs|blog|company-news)/(.+)$#', $slug)) {
+			$article = [
+				'@type' => 'BlogPosting',
+				'@id' => $page_url . '#article',
+				'headline' => $page_name,
+				'author' => ['@id' => $organization_url . '#organization'],
+				'publisher' => ['@id' => $organization_url . '#organization'],
+				'mainEntityOfPage' => ['@id' => $page_url],
+			];
+			if ($page_description !== '') {
+				$article['description'] = $page_description;
+			}
+			if ($page_image !== '') {
+				$article['image'] = $page_image;
+			}
+			$graph[] = $article;
+		} elseif (preg_match('#^(property|offplan-properties|buy-property|rent-property|international-properties|ready-to-move-in)/(.+)$#', $slug)) {
+			$project_name = trim((string) ($proj_detail['project_name'] ?? $proj_detail['proj_name'] ?? '')) ?: $page_name;
+			$project_description = trim(strip_tags((string) ($proj_detail['project_description'] ?? $proj_detail['proj_description'] ?? '')));
+			if ($project_description === '') {
+				$project_description = $page_description;
+			}
+			$project_keywords = trim((string) ($meta_tags['meta_keyword'] ?? ''));
+			$raw_price = $proj_detail['proj_price'] ?? $proj_detail['project_price'] ?? $proj_detail['price'] ?? '';
+			$price_digits = preg_replace('/[^0-9.]/', '', (string) $raw_price);
+			$project_price = is_numeric($price_digits) && (float) $price_digits > 0
+				? (float) $price_digits
+				: 0;
+
+			$project_images = [];
+			foreach ($images as $image) {
+				if (!is_array($image)) {
+					continue;
 				}
-			},
-			{
-				"@type": "ListItem",
-				"position": 2,
-				"item": {
-				"@id": "<?= BASE_URL ?>company-news/",
-				"name": "Company News"
-				}
-			},
-			{
-				"@type": "ListItem",
-				"position": 3,
-				"item": {
-				"@id": "<?= BASE_URL . $slug ?>",
-				"name": "<?= htmlspecialchars($meta_tags['meta_title']) ?>"
+				$file = trim((string) ($image['gallery_img'] ?? ''));
+				if ($file !== '') {
+					$project_images[] = BASE_URL_IMG . 'project/gallery/' . rawurlencode(basename($file));
 				}
 			}
-			]
-
-		},
-			{
-		"@type": "BlogPosting",
-		"headline": "<?= htmlspecialchars($meta_tags['meta_title']) ?>",
-		"description": "<?= htmlspecialchars($meta_tags['meta_description']) ?>",
-		"image": "<?= BASE_URL_IMG . 'meta/' . $home_meta['meta_og_img'] ?>",
-		"author": {
-			"@type": "Organization",
-			"name": "<?= $home_meta['meta_title'] ?>",
-			"logo": {
-			"@type": "ImageObject",
-			"url": "<?= BASE_URL ?>images/dre-logo.png"
+			if (!$project_images && $page_image !== '') {
+				$project_images[] = $page_image;
 			}
-		},
-		"mainEntityOfPage": {
-			"@type": "WebPage",
-			"@id": "<?= BASE_URL . $slug ?>"
-		}
-		}
 
-	]
-	}
-	</script>
-	<?php
-			return ob_get_clean();
-		}
-		
-	elseif (preg_match('#^(property|buy-property|rent-property|international-properties|ready-to-move-in)/(.+)$#', $slug, $matches)) {
-		$category = $matches[1];
-		$project_slug = $matches[2];
-
-		$project_name = !empty($proj_detail['project_name']) ? $proj_detail['project_name'] : $meta_tags['meta_title'];
-		$project_description = !empty($proj_detail['project_description']) ? strip_tags($proj_detail['project_description']) : $meta_tags['meta_description'];
-		$project_price = !empty($proj_detail['proj_price']) ? preg_replace('/[^0-9]/', '', $proj_detail['proj_price']) : '';
-		$currency = 'AED';
-		$project_keywords = !empty($meta_tags['meta_keyword']) ? $meta_tags['meta_keyword'] : '';
-
-		// ✅ Gather images correctly
-		$image_list = [];
-		if (!empty($images) && is_array($images)) {
-			foreach ($images as $img) {
-				if (!empty($img['gallery_img'])) {
-					$image_list[] = BASE_URL_IMG . 'project/gallery/' . $img['gallery_img'];
-				}
+			$residence = [
+				'@type' => 'Residence',
+				'@id' => $page_url . '#residence',
+				'name' => $project_name,
+				'url' => $page_url,
+			];
+			if ($project_description !== '') {
+				$residence['description'] = $project_description;
 			}
-		}
-		if (empty($image_list) && !empty($home_meta['meta_og_img'])) {
-			$image_list[] = BASE_URL_IMG . 'meta/' . $home_meta['meta_og_img'];
-		}
-
-		ob_start();
-		?>
-	<script type="application/ld+json">
-	{
-	"@context": "https://schema.org",
-	"@graph": [
-		{
-		"@type": "Organization",
-		"name": "DRE Homes Real Estate | Dubai | Buy, Sell or Rent Property",
-		"description": "We help you find a home directly with developers. We work directly with Emaar Properties, Nakheel, Danube, Meraas, Sobha Realty, Damac Properties. Off-plan and ready projects across Downtown, Palm Jumeirah, JVC, Dubai Hills, Damac Hills, and more.",
-		"logo": "https://drehomes.com/admin_xcs6iwyiueuu8wd/assets/media/header/header_logo_7708_dre-logo-b.png",
-		"image": "https://drehomes.com/images/dre-banner-new.jpg",
-		"url": "https://drehomes.com/",
-		"sameAs": [
-			"https://www.instagram.com/drehomes_realestate/",
-			"https://www.facebook.com/drehomesrealestateuae/",
-			"https://www.youtube.com/@DrehomesRE",
-			"https://www.linkedin.com/company/drehomes-real-estate-brokers/"
-		],
-		"telephone": "+971527543243",
-		"email": "sales@drehomes.com",
-		"address": [
-			"Park Heights Square 2 | Offices 401-402-405-406, Dubai Hills Estate, Dubai, AE",
-			"Business Bay Tower, Office 301, Business Bay, Dubai, AE"
-		]
-		},
-		{
-		"@type": "BreadcrumbList",
-		"itemListElement": [
-			<?php foreach ($breadcrumbs as $index => $breadcrumb): ?>
-			{
-			"@type": "ListItem",
-			"position": <?= $index + 1 ?>,
-			"item": {
-				"@id": "<?= $breadcrumb['url'] ?>",
-				"name": "<?= htmlspecialchars($breadcrumb['name'], ENT_QUOTES) ?>"
+			if ($project_images) {
+				$residence['image'] = array_values(array_unique($project_images));
 			}
-			}<?= $index < count($breadcrumbs) - 1 ? ',' : '' ?>
-			<?php endforeach; ?>
-		]
-		},
-		{
-		"@type": "WebPage",
-		"name": "<?= htmlspecialchars($project_name) ?>",
-		"description": "<?= htmlspecialchars($project_description) ?>",
-		"keywords": "<?= htmlspecialchars($project_keywords) ?>",
-		"url": "<?= BASE_URL . $slug ?>",
-		"image": [
-	<?= implode(",\n        ", array_map(fn($img) => '"' . $img . '"', $image_list)); ?>
-
-		],
-		"mainEntity": {
-			"@type": "Offer",
-			"name": "<?= htmlspecialchars($project_name) ?>",
-	<?php if (!empty($project_price)): ?>
-			"price": "<?= $project_price ?>",
-			"priceCurrency": "<?= $currency ?>",
-			"availability": "https://schema.org/InStock",
-	<?php endif; ?>
-			"itemOffered": {
-			"@type": "House",
-			"name": "<?= htmlspecialchars($project_name) ?>",
-			"url": "<?= BASE_URL . $slug ?>",
-			"image": "<?= !empty($image_list[0]) ? $image_list[0] : '' ?>"
-			},
-			"offeredBy": {
-			"@type": "Organization",
-			"name": "DRE Homes Real Estate",
-			"image": "https://drehomes.com/images/dre-banner-new.jpg"
-			}
+			$page_name = $project_name;
+			$page_entity = $residence;
+			$page_type = 'WebPage';
+		} else {
+			$page_type = $is_directory ? 'CollectionPage' : 'WebPage';
 		}
+	}
+
+	$page = [
+		'@type' => $page_type,
+		'@id' => $page_url,
+		'url' => $page_url,
+		'name' => $page_name,
+		'publisher' => ['@id' => $organization_url . '#organization'],
+	];
+	if ($page_description !== '') {
+		$page['description'] = $page_description;
+	}
+	if ($page_image !== '') {
+		$page['primaryImageOfPage'] = ['@type' => 'ImageObject', 'url' => $page_image];
+	}
+	$page_keywords = trim((string) ($meta_tags['meta_keyword'] ?? ''));
+	if ($page_keywords !== '') {
+		$page['keywords'] = $page_keywords;
+	}
+	if ($page_entity !== null) {
+		$graph[] = $page_entity;
+		if (!empty($project_price)) {
+			$offer = [
+				'@type' => 'Offer',
+				'@id' => $page_url . '#offer',
+				'url' => $page_url,
+				'name' => $page_name,
+				'price' => $project_price,
+				'priceCurrency' => 'AED',
+				'itemOffered' => ['@id' => $page_entity['@id']],
+				'seller' => ['@id' => $organization_url . '#organization'],
+			];
+			$graph[] = $offer;
+			$page['mainEntity'] = ['@id' => $page_url . '#offer'];
+		} else {
+			$page['mainEntity'] = $page_entity;
 		}
-	]
 	}
-	</script>
-	<?php
-		return ob_get_clean();
-	}
+	$graph[] = $page;
 
+	return generateProjectDetailSchemaJson($graph);
+}
 
-		// Case 4: Regular dynamic project schema
-		ob_start();
-		?>
-	<script type="application/ld+json">
-	{
-	"@context": "https://schema.org",
-	"@graph": [...]
-	}
-	</script>
-	<?php
-		return ob_get_clean();
+function generateProjectDetailSchemaJson(array $graph)
+{
+	$json = json_encode(
+		['@context' => 'https://schema.org', '@graph' => $graph],
+		JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_INVALID_UTF8_SUBSTITUTE
+	);
+	if ($json === false) {
+		error_log('Could not encode project detail schema: ' . json_last_error_msg());
+		return '';
 	}
 
+	return '<script type="application/ld+json">' . $json . '</script>';
+}
 
-	function slugify($string) {
+function slugify($string) {
 		// Convert to lowercase
 		$string = strtolower($string);
 

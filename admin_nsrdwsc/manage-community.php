@@ -97,7 +97,7 @@ function comm_set_active($conn, $logger, $id, $active)
 	if ($old[0]['is_active'] === $value) {
 		return true;
 	}
-	if (!comm_query($conn, "UPDATE tbl_community SET is_active = ? WHERE comm_id = ?", [$value, $id])) {
+	if (!comm_query($conn, "UPDATE tbl_community SET is_active = ?, tstp = NOW() WHERE comm_id = ?", [$value, $id])) {
 		return false;
 	}
 	$logger->log('UPDATE', 'tbl_community', $id, ['is_active' => $old[0]['is_active']], ['is_active' => $value], ($active ? 'Community shown on website: ' : 'Community hidden from website: ') . $old[0]['comm_heading']);

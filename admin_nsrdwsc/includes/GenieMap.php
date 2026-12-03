@@ -272,22 +272,41 @@ class GenieMap
 		if (!self::isOwnFile($url)) {
 			return '';
 		}
+		if (!is_dir($folder) && !@mkdir($folder, 0755, true)) {
+			return '';
+		}
+		$tmp = $folder . '.gm_tmp_' . bin2hex(random_bytes(6));
+		$fp = @fopen($tmp, 'wb');
+		if (!$fp) {
+			return '';
+		}
 		$curl = curl_init($url);
-		curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false]);
-		$body = curl_exec($curl);
+		curl_setopt_array($curl, [
+			CURLOPT_FILE => $fp,
+			CURLOPT_TIMEOUT => 120,
+			CURLOPT_CONNECTTIMEOUT => 10,
+			CURLOPT_FOLLOWLOCATION => false,
+		]);
+		$ok = curl_exec($curl);
 		$status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
 		curl_close($curl);
-		if ($body === false || $status !== 200 || strlen($body) < 500 || strlen($body) > $max_bytes) {
+		fclose($fp);
+
+		$size = is_file($tmp) ? (int) filesize($tmp) : 0;
+		if (!$ok || $status !== 200 || $size < 500 || $size > $max_bytes) {
+			@unlink($tmp);
 			return '';
 		}
-		$real = (new finfo(FILEINFO_MIME_TYPE))->buffer($body);
+		$real = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
 		if (!isset($types[$real])) {
+			@unlink($tmp);
 			return '';
-		}
-		if (!is_dir($folder)) {
-			mkdir($folder, 0755, true);
 		}
 		$name = $prefix . '_' . bin2hex(random_bytes(6)) . '.' . $types[$real];
-		return file_put_contents($folder . $name, $body) !== false ? $name : '';
+		if (!@rename($tmp, $folder . $name)) {
+			@unlink($tmp);
+			return '';
+		}
+		return $name;
 	}
 }

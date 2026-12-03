@@ -418,7 +418,340 @@ function db_all($sql, $params = [])
 	return $rows;
 }
 
+/* ---- XML sitemaps ---- */
 
+// Returns active public detail URLs for the requested sitemap feed.
+function get_sitemap_urls($feed)
+{
+	$queries = [
+		'blogs' => [
+			"SELECT blog_slug AS slug, tstp AS lastmod FROM tbl_blog WHERE is_active = '1' ORDER BY blog_id DESC",
+			'our-blogs/',
+		],
+		'developers' => [
+			"SELECT dev_slug AS slug, tstp AS lastmod FROM tbl_developer WHERE is_active = '1' ORDER BY dev_id DESC",
+			'developer/',
+		],
+		'communities' => [
+			"SELECT comm_slug AS slug, tstp AS lastmod FROM tbl_community WHERE is_active = '1' ORDER BY comm_id DESC",
+			'community/',
+		],
+		'company-news' => [
+			"SELECT news_slug AS slug, tstp AS lastmod FROM tbl_news WHERE is_active = '1' ORDER BY news_id DESC",
+			'company-news/',
+		],
+		'services' => [
+			"SELECT serv_sec_slug AS slug, tstp AS lastmod FROM tbl_service_section WHERE is_active = '1' ORDER BY serv_sec_id ASC",
+			'services/',
+		],
+		'agents' => [
+			"SELECT team_slug AS slug, tstp AS lastmod FROM tbl_team
+				WHERE is_active = '1' AND team_slug IS NOT NULL AND TRIM(team_slug) <> ''
+				ORDER BY team_id ASC",
+			'our-team/',
+		],
+	];
+
+	$rows = [];
+	if (isset($queries[$feed])) {
+		[$sql, $path] = $queries[$feed];
+		$rows = db_all($sql) ?: [];
+		$urls = [];
+		$landing_pages = [
+			'blogs' => ['our-blogs'],
+			'developers' => ['developer'],
+			'communities' => ['community'],
+			'company-news' => ['company-news'],
+			'agents' => ['our-agents'],
+		];
+		$landing_timestamp_queries = [
+			'blogs' => 'SELECT MAX(tstp) AS lastmod FROM tbl_blog',
+			'developers' => 'SELECT MAX(tstp) AS lastmod FROM tbl_developer',
+			'communities' => 'SELECT MAX(tstp) AS lastmod FROM tbl_community',
+			'company-news' => 'SELECT MAX(tstp) AS lastmod FROM tbl_news',
+			'agents' => 'SELECT MAX(tstp) AS lastmod FROM tbl_team',
+		];
+		$landing_update = isset($landing_timestamp_queries[$feed])
+			? db_row($landing_timestamp_queries[$feed])
+			: false;
+		foreach ($landing_pages[$feed] ?? [] as $landing_page) {
+			$urls[] = [
+				'loc' => BASE_URL . $landing_page,
+				'lastmod' => $landing_update['lastmod'] ?? null,
+			];
+		}
+		foreach ($rows as $row) {
+			$slug = trim((string) ($row['slug'] ?? ''));
+			if ($slug !== '') {
+				$url_slug = $slug;
+				$url_path = $path;
+				if ($feed === 'services') {
+					$service_routes = [
+						'property-and-investment-consultancy' => 'property-investment-consultancy',
+						'mortgage-advisory' => 'mortgage-advisory',
+						'relocation-service' => 'relocation-service',
+						'bank-account-opening' => 'bank-account-opening',
+						'business-licenses' => 'business-licenses',
+						'property-management' => 'property-management',
+					];
+					if (isset($service_routes[$slug])) {
+						$url_slug = $service_routes[$slug];
+						$url_path = '';
+					} else {
+						$url_path = 'services/';
+					}
+				}
+				$urls[] = [
+					'loc' => BASE_URL . $url_path . rawurlencode($url_slug),
+					'lastmod' => $row['lastmod'] ?? null,
+				];
+			}
+		}
+		if ($feed === 'services') {
+			$content = db_row("SELECT MAX(tstp) AS lastmod FROM tbl_book_valuation_content");
+			$topics = db_row("SELECT MAX(tstp) AS lastmod FROM tbl_book_valuation");
+			$urls[] = [
+				'loc' => BASE_URL . 'services/book-valuation',
+				'lastmod' => sitemap_latest_timestamp([
+					$content['lastmod'] ?? null,
+					$topics['lastmod'] ?? null,
+				]),
+			];
+			$unique_urls = [];
+			foreach ($urls as $url) {
+				$unique_urls[$url['loc']] = $url;
+			}
+			return array_values($unique_urls);
+		}
+		return $urls;
+	}
+
+	$property_feeds = [
+		'properties' => [1, 2, 3, 7, 8],
+		'offplan-properties' => [1],
+		'ready-properties' => [2],
+		'international-properties' => [3],
+		'buy-properties' => [7],
+		'rent-properties' => [8],
+	];
+	if (isset($property_feeds[$feed])) {
+		$landing_pages = [
+			'offplan-properties' => ['offplan-properties'],
+			'ready-properties' => ['ready-to-move-in'],
+			'international-properties' => ['international-properties'],
+			'buy-properties' => ['buy-property'],
+			'rent-properties' => ['rent-property'],
+		];
+		$types = implode(',', array_map('intval', $property_feeds[$feed]));
+		$rows = db_all(
+			"SELECT proj_slug, prj_type_id, tstp AS lastmod
+				FROM tbl_proj
+				WHERE is_active = '1' AND prj_type_id IN ($types)
+				ORDER BY prj_id DESC"
+		) ?: [];
+		$landing_update = db_row(
+			"SELECT MAX(tstp) AS lastmod
+				FROM tbl_proj
+				WHERE prj_type_id IN ($types)"
+		);
+		$paths = [
+			1 => 'property/',
+			2 => 'ready-to-move-in/',
+			3 => 'international-properties/',
+			7 => 'buy-property/',
+			8 => 'rent-property/',
+		];
+		$urls = [];
+		foreach ($landing_pages[$feed] ?? [] as $landing_page) {
+			$urls[] = [
+				'loc' => BASE_URL . $landing_page,
+				'lastmod' => $landing_update['lastmod'] ?? null,
+			];
+		}
+		foreach ($rows as $row) {
+			$slug = trim((string) ($row['proj_slug'] ?? ''));
+			$type = (int) ($row['prj_type_id'] ?? 0);
+			if ($slug !== '' && isset($paths[$type])) {
+				$urls[] = [
+					'loc' => BASE_URL . $paths[$type] . rawurlencode($slug),
+					'lastmod' => $row['lastmod'] ?? null,
+				];
+			}
+		}
+		return $urls;
+	}
+
+	return [];
+}
+
+// Returns the most recent valid timestamp from database datetime values.
+function sitemap_latest_timestamp(array $timestamps)
+{
+	$latest = null;
+	$latest_time = 0;
+	foreach ($timestamps as $timestamp) {
+		$time = strtotime((string) $timestamp);
+		if ($time !== false && $time > $latest_time) {
+			$latest = $timestamp;
+			$latest_time = $time;
+		}
+	}
+	return $latest;
+}
+
+// Formats a database datetime as an ISO 8601 sitemap timestamp.
+function sitemap_iso_timestamp($timestamp)
+{
+	$time = strtotime((string) $timestamp);
+	return $time !== false ? date('c', $time) : null;
+}
+
+// Writes a sitemap XML document for one of the known public feeds.
+function render_sitemap($feed)
+{
+	$urls = get_sitemap_urls($feed);
+	$weekly_urls = [
+		BASE_URL . 'our-blogs',
+		BASE_URL . 'our-agents',
+		BASE_URL . 'company-news',
+		BASE_URL . 'services/book-valuation',
+	];
+	header('Content-Type: application/xml; charset=UTF-8');
+	echo '<?xml version="1.0" encoding="UTF-8"?>';
+	echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+	foreach ($urls as $url) {
+		echo '<url><loc>' . htmlspecialchars($url['loc'], ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc>';
+		$lastmod = sitemap_iso_timestamp($url['lastmod'] ?? null);
+		if ($lastmod !== null) {
+			echo '<lastmod>' . htmlspecialchars($lastmod, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</lastmod>';
+		}
+		if (in_array($url['loc'], $weekly_urls, true)) {
+			echo '<changefreq>weekly</changefreq>';
+		}
+		echo '</url>';
+	}
+	echo '</urlset>';
+}
+
+// Returns public pages that are not covered by the dedicated detail sitemaps.
+function get_other_sitemap_urls()
+{
+	$paths = [
+		'',
+		'about-us',
+		'clients-testimonials',
+		'our-awards',
+		'careers',
+		'golden-visa',
+		'our-media',
+		'message-from-co-founder-and-clo',
+		'message-from-co-founder-and-ceo',
+		'mortgage-calculator',
+	];
+
+	$update_sources = [
+		'' => [['tbl_hero_section', 'updated_at']],
+		'about-us' => [
+			['tbl_abt_content', 'tstp'],
+			['tbl_abt_counter', 'tstp'],
+			['tbl_abt_det', 'tstp'],
+			['tbl_abt_service', 'tstp'],
+		],
+		'clients-testimonials' => [['tbl_testimonial_content', 'tstp'], ['tbl_testimonial', 'tstp']],
+		'our-awards' => [['tbl_awards_content', 'tstp'], ['tbl_awards', 'tstp']],
+		'careers' => [
+			['tbl_career_content', 'tstp'],
+			['tbl_position', 'tstp'],
+			['tbl_focus_area', 'tstp'],
+			['tbl_career_awards', 'tstp'],
+			['tbl_career_gallery', 'tstp'],
+		],
+		'golden-visa' => [['tbl_golden_visa_content', 'tstp']],
+		'our-media' => [['tbl_media_content', 'tstp'], ['tbl_media', 'tstp']],
+		'message-from-co-founder-and-clo' => [['tbl_msg_from_foundr', 'tstp']],
+		'message-from-co-founder-and-ceo' => [['tbl_msg_from_ceo', 'tstp']],
+		'mortgage-calculator' => [['tbl_mortgage_content', 'tstp']],
+	];
+
+	$urls = [];
+	foreach ($paths as $path) {
+		$timestamps = [];
+		foreach ($update_sources[$path] ?? [] as [$table, $column]) {
+			$updated = db_row("SELECT MAX($column) AS lastmod FROM $table");
+			$timestamps[] = $updated['lastmod'] ?? null;
+		}
+		$urls[] = [
+			'loc' => BASE_URL . $path,
+			'lastmod' => sitemap_latest_timestamp($timestamps),
+		];
+	}
+
+	return $urls;
+}
+
+// Writes the remaining public pages as a standard sitemap URL set.
+function render_other_sitemap()
+{
+	header('Content-Type: application/xml; charset=UTF-8');
+	$weekly_paths = [
+		'our-blogs',
+		'about-us',
+		'our-agents',
+		'clients-testimonials',
+		'our-awards',
+		'careers',
+		'golden-visa',
+		'services/book-valuation',
+		'company-news',
+		'our-media',
+		'message-from-co-founder-and-clo',
+		'message-from-co-founder-and-ceo',
+		'mortgage-calculator',
+	];
+	echo '<?xml version="1.0" encoding="UTF-8"?>';
+	echo '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+	foreach (get_other_sitemap_urls() as $entry) {
+		$relative_path = substr($entry['loc'], strlen(BASE_URL));
+		$changefreq = in_array($relative_path, $weekly_paths, true) ? 'weekly' : 'daily';
+		echo '<url>';
+		echo '<loc>' . htmlspecialchars($entry['loc'], ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc>';
+		$lastmod = sitemap_iso_timestamp($entry['lastmod'] ?? null);
+		if ($lastmod !== null) {
+			echo '<lastmod>' . htmlspecialchars($lastmod, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</lastmod>';
+		}
+// 		echo '<changefreq>' . $changefreq . '</changefreq>';
+		echo '</url>';
+	}
+	echo '</urlset>';
+}
+
+// Outputs a sitemap index for all category-specific XML sitemaps.
+function render_sitemap_index()
+{
+	$sitemap_files = [
+	    'page-sitemap.xml',
+	    'offplan-property-sitemap.xml',
+		'developer-sitemap.xml',
+		'community-sitemap.xml',
+		'ready-to-move-in-sitemap.xml',
+		'international-property-sitemap.xml',
+		'buy-property-sitemap.xml',
+		'rent-property-sitemap.xml',
+		'agent-sitemap.xml',
+		'company-news-sitemap.xml',
+		'blog-sitemap.xml',
+		'services-sitemap.xml',
+	];
+
+	header('Content-Type: application/xml; charset=UTF-8');
+	echo '<?xml version="1.0" encoding="UTF-8"?>';
+	echo '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+	foreach ($sitemap_files as $sitemap_file) {
+		$url = BASE_URL . $sitemap_file;
+		echo '<sitemap><loc>' . htmlspecialchars($url, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</loc></sitemap>';
+	}
+	echo '</sitemapindex>';
+}
 
 function select_query($tbl_name, $cond)
 {
@@ -958,6 +1291,31 @@ function dre_img($url, $max_width = 800)
 		return $url;
 	}
 	return BASE_URL . 'images/cache/' . $name;
+}
+
+/** Get local image dimensions for stable image layout, with caller-provided fallbacks. */
+function dre_image_dimensions($url, $fallback_width = 800, $fallback_height = 400)
+{
+	static $cache = [];
+	$key = (string) $url;
+	if (isset($cache[$key])) {
+		return $cache[$key];
+	}
+
+	$path = parse_url($key, PHP_URL_PATH);
+	$base_path = parse_url(BASE_URL, PHP_URL_PATH) ?: '/';
+	if (!is_string($path) || strpos($path, $base_path) !== 0) {
+		return $cache[$key] = ['width' => (int) $fallback_width, 'height' => (int) $fallback_height];
+	}
+
+	$relative_path = ltrim(substr($path, strlen($base_path)), '/');
+	$local_path = dirname(__DIR__) . '/' . $relative_path;
+	$dimensions = is_file($local_path) ? getimagesize($local_path) : false;
+	if (!$dimensions || empty($dimensions[0]) || empty($dimensions[1])) {
+		return $cache[$key] = ['width' => (int) $fallback_width, 'height' => (int) $fallback_height];
+	}
+
+	return $cache[$key] = ['width' => (int) $dimensions[0], 'height' => (int) $dimensions[1]];
 }
 
 /** Local css/js URL with the file's change time appended, so browsers can cache it for long. */
@@ -4548,13 +4906,23 @@ function get_developers_page_data()
 	// 2. SEO Tags (page_id = 12)
 	$meta_tags = db_row("SELECT * FROM tbl_tags WHERE page_id = 12 AND is_active = '1' LIMIT 1") ?: [];
 
-	// 3. Exclusive partners (dev_showonhomepage = '1' and dev_order_no in (1, 2))
-	$exclusive_raw = db_all("
-			SELECT * FROM tbl_developer 
-			WHERE is_active = '1' AND dev_showonhomepage = '1' 
-			ORDER BY dev_order_no ASC 
-			LIMIT 2
-		") ?: [];
+	// 3. Exclusive partners (2 featured developers marked in admin, falling back to homepage order if column not migrated yet)
+	$has_featured_col = !empty(db_row("SHOW COLUMNS FROM tbl_developer LIKE 'is_featured'"));
+	if ($has_featured_col) {
+		$exclusive_raw = db_all("
+				SELECT * FROM tbl_developer 
+				WHERE is_active = '1' AND is_featured = '1' 
+				ORDER BY dev_featured_order IS NULL ASC, dev_featured_order ASC, dev_id ASC 
+				LIMIT 2
+			") ?: [];
+	} else {
+		$exclusive_raw = db_all("
+				SELECT * FROM tbl_developer 
+				WHERE is_active = '1' AND dev_showonhomepage = '1' 
+				ORDER BY dev_order_no ASC 
+				LIMIT 2
+			") ?: [];
+	}
 
 	$exclusive_partners = [];
 	foreach ($exclusive_raw as $ep) {
@@ -4562,9 +4930,12 @@ function get_developers_page_data()
 		$logo = trim((string) $ep['dev_img']);
 		$logo_url = $logo !== '' ? BASE_URL_IMG . 'developer/' . rawurlencode($logo) : '';
 
-		// Image card
+		// Cover image: prefer uploaded featured cover, then existing partner photos / developer images
 		$deal_img = '';
-		if ($slug === 'sharafi-development') {
+		$featured_cover = trim((string) ($ep['dev_featured_cover'] ?? ''));
+		if ($featured_cover !== '') {
+			$deal_img = BASE_URL_IMG . 'developer/featured-cover/' . rawurlencode($featured_cover);
+		} elseif ($slug === 'sharafi-development') {
 			$deal_img = BASE_URL . 'images/home-partner/Sharafi-deal1.jpeg';
 		} elseif ($slug === 'gulf-land-property') {
 			$deal_img = BASE_URL . 'images/home-partner/gulf-deal1.jpeg';
@@ -4682,6 +5053,7 @@ function get_developers_page_data()
 function get_single_developer_data($slug)
 {
 	global $conn;
+	$measure_image_dimensions = strtolower(trim((string) $slug)) === 'sharafi-development';
 	$safe_slug = mysqli_real_escape_string($conn, trim((string) $slug));
 	if ($safe_slug === '') {
 		return null;
@@ -4837,6 +5209,9 @@ function get_single_developer_data($slug)
 			'community' => $comm_name,
 			'comm_slug' => $comm_slug,
 			'image' => $img_url,
+			'image_dimensions' => $measure_image_dimensions
+				? dre_image_dimensions($img_url)
+				: ['width' => 800, 'height' => 400],
 			'price_num' => $price_num,
 			'price_display' => $price_display,
 			'bmin' => $bmin,
@@ -4889,7 +5264,12 @@ function get_single_developer_data($slug)
 
 	// Developer logo
 	$dev_logo = trim((string) $dev['dev_img']);
-	$dev_logo_url = $dev_logo !== '' ? BASE_URL_IMG . 'developer/' . rawurlencode($dev_logo) : '';
+	$dev_logo_url = $dev_logo !== ''
+		? dre_img(BASE_URL_IMG . 'developer/' . rawurlencode($dev_logo), 320)
+		: '';
+	$dev_logo_dimensions = $measure_image_dimensions && $dev_logo_url !== ''
+		? dre_image_dimensions($dev_logo_url, 320, 242)
+		: ['width' => 320, 'height' => 242];
 
 	// 5. Other developers (up to 10 for bottom grid)
 	$other_raw = db_all("
@@ -4909,6 +5289,13 @@ function get_single_developer_data($slug)
 			'slug' => $od_slug,
 			'url' => page_link($od_slug, 'developer/' . $od_slug),
 			'logo' => $od_logo !== '' ? BASE_URL_IMG . 'developer/' . rawurlencode($od_logo) : BASE_URL . 'assets/img/comm-fallback.jpg',
+			'logo_dimensions' => $measure_image_dimensions
+				? dre_image_dimensions(
+					$od_logo !== '' ? BASE_URL_IMG . 'developer/' . rawurlencode($od_logo) : BASE_URL . 'assets/img/comm-fallback.jpg',
+					345,
+					261
+				)
+				: ['width' => 345, 'height' => 261],
 		];
 	}
 
@@ -4942,7 +5329,11 @@ function get_single_developer_data($slug)
 		'dev' => $dev,
 		'sub' => $sub,
 		'hero_bg' => $hero_bg,
+		'hero_dimensions' => $measure_image_dimensions
+			? dre_image_dimensions($hero_bg)
+			: ['width' => 800, 'height' => 400],
 		'logo' => $dev_logo_url,
+		'logo_dimensions' => $dev_logo_dimensions,
 		'projects' => $projects,
 		'project_count' => count($projects),
 		'community_count' => count($comm_counts),

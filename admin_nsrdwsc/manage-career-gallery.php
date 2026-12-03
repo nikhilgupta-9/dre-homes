@@ -175,7 +175,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['media_action'
 		foreach ($ids as $id) {
 			$value = $action === 'show' ? '1' : '2';
 			$row = media_query($conn, "SELECT is_active FROM tbl_career_gallery WHERE career_gallry_id = ?", [$id]);
-			if ($row && $row[0]['is_active'] !== $value && media_query($conn, "UPDATE tbl_career_gallery SET is_active = ? WHERE career_gallry_id = ?", [$value, $id])) {
+			if ($row && $row[0]['is_active'] !== $value && media_query($conn, "UPDATE tbl_career_gallery SET is_active = ?, tstp = NOW() WHERE career_gallry_id = ?", [$value, $id])) {
 				$changed++;
 			}
 		}

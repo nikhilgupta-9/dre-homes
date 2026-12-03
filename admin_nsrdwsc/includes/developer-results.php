@@ -76,9 +76,14 @@
 						<div>
 							<a class="dre-proj-name" href="<?= dev_e($edit_url) ?>"><?= trim((string) $row['dev_heading']) !== '' ? dev_e($row['dev_heading']) : 'Developer without a name' ?></a>
 							<span class="dre-proj-sub"><i class="bi bi-link-45deg"></i> /developer/<?= dev_e($row['dev_slug']) ?></span>
-							<?php if ($row['dev_showonhomepage'] === '1'): ?>
+							<?php if ($row['dev_showonhomepage'] === '1' || ($row['is_featured'] ?? '2') === '1'): ?>
 								<div class="dre-proj-pills">
-									<span class="dre-pill dre-pill-ai"><i class="bi bi-house-heart"></i> Homepage<?= $row['dev_order_no'] !== null && (int) $row['dev_order_no'] > 0 ? ' &middot; position ' . (int) $row['dev_order_no'] : '' ?></span>
+									<?php if (($row['is_featured'] ?? '2') === '1'): ?>
+										<span class="dre-pill dre-pill-featured" title="Shown in DRE Exclusive Sales Partners on /developers"><i class="bi bi-star-fill"></i> Featured<?= !empty($row['dev_featured_order']) ? ' #' . (int) $row['dev_featured_order'] : '' ?></span>
+									<?php endif; ?>
+									<?php if ($row['dev_showonhomepage'] === '1'): ?>
+										<span class="dre-pill dre-pill-ai"><i class="bi bi-house-heart"></i> Homepage<?= $row['dev_order_no'] !== null && (int) $row['dev_order_no'] > 0 ? ' &middot; position ' . (int) $row['dev_order_no'] : '' ?></span>
+									<?php endif; ?>
 								</div>
 							<?php endif; ?>
 						</div>
@@ -97,18 +102,28 @@
 						<?php endif; ?>
 					</div>
 					<div class="dre-proj-status" role="cell">
-						<form method="post" action="<?= dev_e(dev_url()) ?>">
-							<input type="hidden" name="csrf" value="<?= dev_e($_SESSION['admin_csrf']) ?>">
-							<input type="hidden" name="dev_id" value="<?= $id ?>">
-							<button type="submit" name="dev_action" value="<?= $is_live ? 'hide' : 'show' ?>" class="dre-switch<?= $is_live ? ' is-on' : '' ?>" role="switch" aria-checked="<?= $is_live ? 'true' : 'false' ?>" title="<?= $is_live ? 'Live on the website. Click to hide.' : 'Hidden from the website. Click to show.' ?>">
-								<i></i><span><?= $is_live ? 'Live' : 'Hidden' ?></span>
-							</button>
-						</form>
+						<div class="dre-dev-status-top">
+							<form method="post" action="<?= dev_e(dev_url()) ?>">
+								<input type="hidden" name="csrf" value="<?= dev_e($_SESSION['admin_csrf']) ?>">
+								<input type="hidden" name="dev_id" value="<?= $id ?>">
+								<button type="submit" name="dev_action" value="<?= $is_live ? 'hide' : 'show' ?>" class="dre-switch<?= $is_live ? ' is-on' : '' ?>" role="switch" aria-checked="<?= $is_live ? 'true' : 'false' ?>" title="<?= $is_live ? 'Live on the website. Click to hide.' : 'Hidden from the website. Click to show.' ?>">
+									<i></i><span><?= $is_live ? 'Live' : 'Hidden' ?></span>
+								</button>
+							</form>
+							<?php $is_feat = ($row['is_featured'] ?? '2') === '1'; ?>
+							<form method="post" action="<?= dev_e(dev_url()) ?>">
+								<input type="hidden" name="csrf" value="<?= dev_e($_SESSION['admin_csrf']) ?>">
+								<input type="hidden" name="dev_id" value="<?= $id ?>">
+								<button type="submit" name="dev_action" value="<?= $is_feat ? 'unfeature' : 'feature' ?>" class="dre-dev-feat-btn<?= $is_feat ? ' is-on' : '' ?>" title="<?= $is_feat ? 'Featured on /developers (Exclusive Sales Partner). Click to remove.' : 'Mark as Featured Developer (max 2 for DRE Exclusive Sales Partners)' ?>">
+									<i class="bi bi-star<?= $is_feat ? '-fill' : '' ?>"></i> <?= $is_feat ? 'Featured' : 'Feature' ?>
+								</button>
+							</form>
+						</div>
 						<span class="dre-proj-sync">
 							<?php if ((int) $row['app_sync_status'] === 1): ?>
-								<i class="bi bi-phone"></i> In the app<?= $row['app_sync_date'] ? ' &middot; ' . date('d M Y', strtotime($row['app_sync_date'])) : '' ?>
+								<i class="bi bi-phone"></i> In app<?= $row['app_sync_date'] ? ' &middot; ' . date('d M Y', strtotime($row['app_sync_date'])) : '' ?>
 							<?php else: ?>
-								<i class="bi bi-phone"></i> Not in the app
+								<i class="bi bi-phone"></i> Not in app
 							<?php endif; ?>
 						</span>
 					</div>

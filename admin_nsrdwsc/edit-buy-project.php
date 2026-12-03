@@ -504,7 +504,7 @@ if ($details && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['u
     // The app copy is out of date after any change, so it is marked for the next push.
     $saved = addp_query(
       $conn,
-      'UPDATE tbl_proj SET ' . implode(', ', $assignments) . ', app_sync_status = 0, app_sync_date = NOW() WHERE prj_id = ?',
+      'UPDATE tbl_proj SET ' . implode(', ', $assignments) . ', tstp = NOW(), app_sync_status = 0, app_sync_date = NOW() WHERE prj_id = ?',
       array_merge(array_values($data), [$id])
     );
 

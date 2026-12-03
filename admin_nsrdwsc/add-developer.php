@@ -105,13 +105,14 @@ $image_fields = [
   'dev_img' => ['', 'dev_img', 'Logo'],
   'dev_homp_img' => ['homepage-image/', 'dev_homp_img', 'Homepage image'],
   'dev_innr_img' => ['inner-image/', 'dev_innr_img', 'Inner image'],
+  'dev_featured_cover' => ['featured-cover/', 'dev_featured_cover', 'Featured cover image'],
   'choose_us_img' => ['choose-us/', 'choose_us_img', '"Why choose us" image'],
 ];
 // Text fields: name => longest length kept (0 = no limit).
 $text_fields = [
   'dev_heading' => 255, 'dev_img_alt' => 255, 'dev_homp_img_alt' => 255, 'dev_short_descp' => 0, 'dev_long_descp' => 0,
   'dev_address' => 255, 'dev_phoneno' => 255, 'dev_email' => 255, 'choose_us_desc' => 0, 'dev_posted_on' => 20, 'dev_slug' => 200,
-  'meta_title' => 255, 'meta_keyword' => 255, 'meta_description' => 0, 'meta_tags' => 0, 'dev_order_no' => 6,
+  'meta_title' => 255, 'meta_keyword' => 255, 'meta_description' => 0, 'meta_tags' => 0, 'dev_order_no' => 6, 'dev_featured_order' => 2,
 ];
 
 $id = 0;
@@ -124,7 +125,7 @@ if ($editing) {
 $can_show_form = !$editing || $details;
 
 $errors = [];
-$old = ['is_active' => '1', 'dev_showonhomepage' => '', 'dev_posted_on' => date('Y-m-d')];
+$old = ['is_active' => '1', 'dev_showonhomepage' => '', 'is_featured' => '', 'dev_posted_on' => date('Y-m-d')];
 foreach ($text_fields as $field => $max) {
   $old += [$field => ''];
 }
@@ -137,8 +138,10 @@ if ($details) {
   $posted_time = strtotime((string) $details['dev_posted_on']);
   $old['dev_posted_on'] = $posted_time ? date('Y-m-d', $posted_time) : '';
   $old['dev_order_no'] = (int) $details['dev_order_no'] > 0 ? (string) (int) $details['dev_order_no'] : '';
+  $old['dev_featured_order'] = (int) ($details['dev_featured_order'] ?? 0) > 0 ? (string) (int) $details['dev_featured_order'] : '';
   $old['is_active'] = $details['is_active'] === '1' ? '1' : '';
   $old['dev_showonhomepage'] = $details['dev_showonhomepage'] === '1' ? '1' : '';
+  $old['is_featured'] = ($details['is_featured'] ?? '2') === '1' ? '1' : '';
   $counted = devf_query($conn, "SELECT COUNT(*) AS n FROM tbl_proj WHERE prj_dev_id = ?", [$id]);
   $project_count = $counted ? (int) $counted[0]['n'] : 0;
 }
@@ -156,6 +159,7 @@ if ($can_show_form && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_P
   $old = $in;
   $old['is_active'] = isset($_POST['is_active']) ? '1' : '';
   $old['dev_showonhomepage'] = isset($_POST['dev_showonhomepage']) ? '1' : '';
+  $old['is_featured'] = isset($_POST['is_featured']) ? '1' : '';
 
   // ---------------------------------------------------------------
   // 2. Check it. Nothing is saved and no file is kept until everything is right.
@@ -171,6 +175,15 @@ if ($can_show_form && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_P
   }
   if ($in['dev_order_no'] !== '' && (!ctype_digit($in['dev_order_no']) || (int) $in['dev_order_no'] < 1)) {
     $errors[] = 'Homepage position must be a number, 1 or higher.';
+  }
+  if ($in['dev_featured_order'] !== '' && (!ctype_digit($in['dev_featured_order']) || (int) $in['dev_featured_order'] < 1 || (int) $in['dev_featured_order'] > 2)) {
+    $errors[] = 'Featured slot must be 1 or 2.';
+  }
+  if ($old['is_featured'] === '1') {
+    $other_featured = devf_query($conn, "SELECT dev_id, dev_featured_order FROM tbl_developer WHERE is_featured = '1' AND dev_id <> ?", [$id]) ?: [];
+    if (count($other_featured) >= 2) {
+      $errors[] = 'Only 2 developers can be marked as Featured (DRE Exclusive Sales Partners). Unmark one on Manage Developers first.';
+    }
   }
   $posted_time = strtotime($in['dev_posted_on']);
   if ($in['dev_posted_on'] === '' || $posted_time === false) {
@@ -245,6 +258,7 @@ if ($can_show_form && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_P
       'dev_homp_img' => $stored['dev_homp_img'],
       'dev_homp_img_alt' => $in['dev_homp_img_alt'],
       'dev_innr_img' => $stored['dev_innr_img'],
+      'dev_featured_cover' => $stored['dev_featured_cover'],
       'dev_heading' => $in['dev_heading'],
       'dev_short_descp' => $in['dev_short_descp'],
       'dev_long_descp' => $in['dev_long_descp'],
@@ -260,6 +274,8 @@ if ($can_show_form && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_P
       'meta_description' => $in['meta_description'],
       'meta_tags' => $in['meta_tags'],
       'dev_showonhomepage' => $old['dev_showonhomepage'] === '1' ? '1' : '2',
+      'is_featured' => $old['is_featured'] === '1' ? '1' : '2',
+      'dev_featured_order' => $old['is_featured'] === '1' ? ($in['dev_featured_order'] !== '' ? (int) $in['dev_featured_order'] : null) : null,
       'dev_order_no' => $in['dev_order_no'] !== '' ? (int) $in['dev_order_no'] : null,
       'is_active' => $old['is_active'] === '1' ? '1' : '2',
     ];
@@ -271,7 +287,7 @@ if ($can_show_form && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_P
         $assignments[] = "$column = ?";
       }
       // The app copy is out of date after any change, so it is marked for the next push.
-      $saved = devf_query($conn, 'UPDATE tbl_developer SET ' . implode(', ', $assignments) . ', app_sync_status = 0 WHERE dev_id = ?', array_merge(array_values($data), [$id]));
+      $saved = devf_query($conn, 'UPDATE tbl_developer SET ' . implode(', ', $assignments) . ', tstp = NOW(), app_sync_status = 0 WHERE dev_id = ?', array_merge(array_values($data), [$id]));
     } else {
       $saved = devf_query($conn, 'INSERT INTO tbl_developer (' . implode(', ', array_keys($data)) . ') VALUES (' . implode(', ', array_fill(0, count($data), '?')) . ')', array_values($data));
     }
@@ -521,13 +537,22 @@ $val = function ($field) use (&$old) {
                           <input type="text" name="dev_homp_img_alt" value="<?= $val('dev_homp_img_alt') ?>" maxlength="255" autocomplete="off">
                         </label>
                       </div>
-                      <label class="dre-field">
-                        <span>Inner image</span>
-                        <input type="file" name="dev_innr_img" accept="image/jpeg,image/png,image/gif,image/webp" data-preview="devfInnerPreview">
-                        <small>The large image at the top of the developer's page.</small>
-                        <div class="dre-previews" id="devfInnerPreview"></div>
-                        <?php if ($details) { devf_current('inner-image/', $details['dev_innr_img']); } ?>
-                      </label>
+                      <div class="dre-form-grid dre-cols-2">
+                        <label class="dre-field">
+                          <span>Inner image</span>
+                          <input type="file" name="dev_innr_img" accept="image/jpeg,image/png,image/gif,image/webp" data-preview="devfInnerPreview">
+                          <small>The large image at the top of the developer's page.</small>
+                          <div class="dre-previews" id="devfInnerPreview"></div>
+                          <?php if ($details) { devf_current('inner-image/', $details['dev_innr_img']); } ?>
+                        </label>
+                        <label class="dre-field">
+                          <span>Featured cover image</span>
+                          <input type="file" name="dev_featured_cover" accept="image/jpeg,image/png,image/gif,image/webp" data-preview="devfFeaturedCoverPreview">
+                          <small>Used on the 2 featured cards under &ldquo;DRE Exclusive Sales Partners&rdquo; on /developers.</small>
+                          <div class="dre-previews" id="devfFeaturedCoverPreview"></div>
+                          <?php if ($details) { devf_current('featured-cover/', $details['dev_featured_cover'] ?? ''); } ?>
+                        </label>
+                      </div>
                     </section>
 
                     <!-- About -->
@@ -636,6 +661,18 @@ $val = function ($field) use (&$old) {
                           <small>1 comes first.</small>
                         </label>
                       </div>
+                      <div class="dre-form-grid dre-cols-2">
+                        <label class="dre-toggle">
+                          <input type="checkbox" name="is_featured" value="1" id="devfFeatured" <?= ($old['is_featured'] ?? '') === '1' ? 'checked' : '' ?>>
+                          <i></i>
+                          <span><strong>Featured developer (max 2)</strong><small>Shown under &ldquo;DRE Exclusive Sales Partners&rdquo; on /developers.</small></span>
+                        </label>
+                        <label class="dre-field" id="devfFeaturedOrderField">
+                          <span>Featured slot (1 or 2)</span>
+                          <input type="number" name="dev_featured_order" value="<?= $val('dev_featured_order') ?>" min="1" max="2" inputmode="numeric" placeholder="1">
+                          <small>Slot 1 shows on the left, Slot 2 on the right.</small>
+                        </label>
+                      </div>
                     </section>
 
                     <!-- Always in view: how complete the profile is, and the save buttons -->
@@ -700,6 +737,13 @@ $val = function ($field) use (&$old) {
             function toggleHome() { orderField.style.display = homeSwitch.checked ? '' : 'none'; }
             homeSwitch.addEventListener('change', toggleHome);
             toggleHome();
+
+            // --- Featured slot only when the featured switch is on ---
+            var featuredSwitch = document.getElementById('devfFeatured');
+            var featuredOrderField = document.getElementById('devfFeaturedOrderField');
+            function toggleFeatured() { featuredOrderField.style.display = featuredSwitch.checked ? '' : 'none'; }
+            featuredSwitch.addEventListener('change', toggleFeatured);
+            toggleFeatured();
 
             // --- Picked pictures: a small preview, and a warning straight away when one cannot be used ---
             form.addEventListener('change', function (event) {

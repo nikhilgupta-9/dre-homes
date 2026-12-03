@@ -2,3 +2,14 @@ User-agent: *
 Allow: /
 Disallow: /cgi-bin/
 Sitemap: https://drehomes.com/sitemap.xml
+Sitemap: https://drehomes.com/blog-sitemap.xml
+Sitemap: https://drehomes.com/developer-sitemap.xml
+Sitemap: https://drehomes.com/community-sitemap.xml
+Sitemap: https://drehomes.com/company-news-sitemap.xml
+Sitemap: https://drehomes.com/services-sitemap.xml
+Sitemap: https://drehomes.com/agent-sitemap.xml
+Sitemap: https://drehomes.com/offplan-property-sitemap.xml
+Sitemap: https://drehomes.com/ready-to-move-in-sitemap.xml
+Sitemap: https://drehomes.com/international-property-sitemap.xml
+Sitemap: https://drehomes.com/buy-property-sitemap.xml
+Sitemap: https://drehomes.com/rent-property-sitemap.xml

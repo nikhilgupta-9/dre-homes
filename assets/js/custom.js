@@ -7,6 +7,42 @@
 (function () {
   "use strict";
 
+  var deferredBackgrounds = document.body?.dataset.cwvOptimization === "sharafi"
+    ? Array.from(document.querySelectorAll(".dp-why [data-lazy-bg]"))
+    : [];
+  if (deferredBackgrounds.length) {
+    var loadBackground = function (element) {
+      var source = element.dataset.lazyBg;
+      if (!source) return;
+
+      element.removeAttribute("data-lazy-bg");
+      element.setAttribute("data-nosk", "");
+      var image = new Image();
+      image.onload = function () {
+        element.style.backgroundImage = 'url("' + source.replace(/"/g, "%22") + '")';
+      };
+      image.onerror = function () {
+        console.error("Could not load deferred background image:", source);
+      };
+      image.src = source;
+    };
+
+    if ("IntersectionObserver" in window) {
+      var backgroundObserver = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          backgroundObserver.unobserve(entry.target);
+          loadBackground(entry.target);
+        });
+      }, { rootMargin: "300px" });
+      deferredBackgrounds.forEach(function (element) {
+        backgroundObserver.observe(element);
+      });
+    } else {
+      deferredBackgrounds.forEach(loadBackground);
+    }
+  }
+
   /* Load homepage Trustindex widgets even if the design's site.js fails to load. */
   (function () {
     if (window.__dreTrustindexReviewsInitialized) return;

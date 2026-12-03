@@ -120,12 +120,20 @@ RewriteCond %{REQUEST_FILENAME} -l
 ## don't do anything
 RewriteRule ^ - [L]
 
-RewriteRule ^sitemap\.xml$ sitemap.php [L,QSA]
-RewriteRule ^blog-sitemap\.xml$ blog-sitemap.php [L,QSA]
-RewriteRule ^developer-sitemap\.xml$ developer-sitemap.php [L,QSA]
-RewriteRule ^community-sitemap\.xml$ community-sitemap.php [L,QSA]
-RewriteRule ^property-sitemap\.xml$ property-sitemap.php [L,QSA]
-RewriteRule ^property2-sitemap\.xml$ property2-sitemap.php [L,QSA]
+RewriteRule ^sitemap\.xml$ sitemap.php?type=index [L,QSA]
+RewriteRule ^page-sitemap\.xml$ sitemap.php [L,QSA]
+RewriteRule ^blog-sitemap\.xml$ sitemap.php?type=blogs [L,QSA]
+RewriteRule ^developer-sitemap\.xml$ sitemap.php?type=developers [L,QSA]
+RewriteRule ^community-sitemap\.xml$ sitemap.php?type=communities [L,QSA]
+RewriteRule ^property-sitemap\.xml$ sitemap.php?type=properties [L,QSA]
+RewriteRule ^company-news-sitemap\.xml$ sitemap.php?type=company-news [L,QSA]
+RewriteRule ^services-sitemap\.xml$ sitemap.php?type=services [L,QSA]
+RewriteRule ^agent-sitemap\.xml$ sitemap.php?type=agents [L,QSA]
+RewriteRule ^offplan-property-sitemap\.xml$ sitemap.php?type=offplan-properties [L,QSA]
+RewriteRule ^ready-to-move-in-sitemap\.xml$ sitemap.php?type=ready-properties [L,QSA]
+RewriteRule ^international-property-sitemap\.xml$ sitemap.php?type=international-properties [L,QSA]
+RewriteRule ^buy-property-sitemap\.xml$ sitemap.php?type=buy-properties [L,QSA]
+RewriteRule ^rent-property-sitemap\.xml$ sitemap.php?type=rent-properties [L,QSA]
 
 ## New UI clean URLs: /page/ -> 301 to /page (keeps relative asset paths working)
 RewriteCond %{REQUEST_FILENAME} !-d

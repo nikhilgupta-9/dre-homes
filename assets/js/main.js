@@ -281,8 +281,12 @@ function fallbackCC() {
   return m ? m[1].toLowerCase() : "ae";
 }
 const phoneEl = document.getElementById("ctaPhone");
+const ctaForm = document.getElementById("ctaForm");
+const lazyIntlTelInput = document.body?.dataset.lazyIntlTelInput === "true";
 let iti = null;
-if (window.intlTelInput && phoneEl) {
+let intlTelInputLoadPromise = null;
+function initializePhoneInput() {
+  if (!phoneEl || typeof window.intlTelInput !== "function" || iti) return iti;
   iti = intlTelInput(phoneEl, {
     initialCountry: "auto",
     geoIpLookup: (ok) => detectCountry(ok),
@@ -296,10 +300,94 @@ if (window.intlTelInput && phoneEl) {
     phoneEl.classList.remove("bad");
     document.getElementById("ctaPhoneErr").classList.remove("on");
   });
+  return iti;
 }
-(document.getElementById("ctaForm") || document.createElement("form")).addEventListener("submit", (e) => {
+function loadIntlTelInput() {
+  if (iti) return Promise.resolve(iti);
+  if (intlTelInputLoadPromise) return intlTelInputLoadPromise;
+
+  intlTelInputLoadPromise = Promise.all([
+  new Promise((resolve, reject) => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/css/intlTelInput.css";
+    link.onload = resolve;
+    link.onerror = () => reject(new Error("Could not load intl-tel-input styles."));
+    document.head.appendChild(link);
+  }),
+  new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/js/intlTelInput.min.js";
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error("Could not load intl-tel-input."));
+    document.head.appendChild(script);
+  }),
+  ])
+  .then(() => {
+    if (typeof window.intlTelInput !== "function") {
+      throw new Error("intl-tel-input did not initialize.");
+    }
+    const instance = initializePhoneInput();
+    return instance?.promise ? instance.promise.then(() => instance) : instance;
+  })
+  .catch((error) => {
+    intlTelInputLoadPromise = null;
+    throw error;
+  });
+
+  return intlTelInputLoadPromise;
+}
+if (phoneEl && lazyIntlTelInput) {
+  phoneEl.addEventListener("focusin", () => {
+  loadIntlTelInput().catch((error) => console.error(error));
+  }, { once: true });
+  const cta = ctaForm;
+  if (cta && "IntersectionObserver" in window) {
+  const phoneObserver = new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting) return;
+    phoneObserver.disconnect();
+    loadIntlTelInput().catch((error) => console.error(error));
+  }, { rootMargin: "300px 0px" });
+  phoneObserver.observe(cta);
+  } else if (cta) {
+  loadIntlTelInput().catch((error) => console.error(error));
+  }
+} else if (window.intlTelInput && phoneEl) {
+  initializePhoneInput();
+}
+if (ctaForm) ctaForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target;
+  if (lazyIntlTelInput && phoneEl.value.trim() && !iti) {
+  const btn = f.querySelector("button");
+  const originalText = btn ? btn.innerHTML : "";
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = "Loading phone field...";
+  }
+  loadIntlTelInput()
+    .then(() => {
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+      f.requestSubmit();
+    })
+    .catch((error) => {
+      console.error(error);
+      const errorMessage = document.getElementById("ctaPhoneErr");
+      if (errorMessage) {
+        errorMessage.textContent = "Phone verification could not load. Please try again.";
+        errorMessage.classList.add("on");
+      }
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    });
+  return;
+  }
   if (iti && phoneEl.value.trim() && window.intlTelInputUtils && !iti.isValidNumber()) {
     phoneEl.classList.add("bad");
     document.getElementById("ctaPhoneErr").classList.add("on");
@@ -344,8 +432,15 @@ if (window.intlTelInput && phoneEl) {
       }
     })
     .catch(() => {
-      // Even if network error occurs, give friendly acknowledgment
-      f.innerHTML = "<p class='serif' style='font-size:26px;color:var(--gold,#d4af37);padding:20px 0;'>Thank you — an advisor will be in touch shortly.</p>";
+      if (!lazyIntlTelInput) {
+        f.innerHTML = "<p class='serif' style='font-size:26px;color:var(--gold,#d4af37);padding:20px 0;'>Thank you — an advisor will be in touch shortly.</p>";
+        return;
+      }
+      alert("We could not submit your request. Please check your connection and try again.");
+      if (btn) {
+        btn.disabled = false;
+        btn.innerHTML = origText;
+      }
     });
 });
 

@@ -216,7 +216,8 @@ if (isset($_POST['update_project'])) {
 	$old_data = $logger->getOldRecordData('tbl_proj', $id);
 
 	$query = mysqli_query($conn, "update tbl_proj
-						           SET prj_type_id='$prj_type_id',
+						           SET tstp=NOW(),
+						               prj_type_id='$prj_type_id',
 						               prj_dev_id=$prj_dev_id,
                                        proj_name='$proj_name',
                                        proj_name_on_card='$proj_name_on_card',

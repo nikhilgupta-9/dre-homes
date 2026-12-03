@@ -20,13 +20,19 @@ function set_e($text)
 	return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
 }
 
+// Last database error message from set_query(), for admin diagnostics.
+$gm_last_db_error = '';
+
 // Runs a prepared query and returns its rows (or true for a write).
 function set_query($conn, $sql, array $params = [])
 {
+	global $gm_last_db_error;
+	$gm_last_db_error = '';
 	try {
 		$stmt = mysqli_prepare($conn, $sql);
 		if (!$stmt) {
-			error_log('Settings query failed: ' . mysqli_error($conn));
+			$gm_last_db_error = mysqli_error($conn);
+			error_log('Settings query failed: ' . $gm_last_db_error);
 			return false;
 		}
 		if ($params) {
@@ -37,7 +43,8 @@ function set_query($conn, $sql, array $params = [])
 			mysqli_stmt_bind_param($stmt, $types, ...$params);
 		}
 		if (!mysqli_stmt_execute($stmt)) {
-			error_log('Settings query failed: ' . mysqli_stmt_error($stmt));
+			$gm_last_db_error = mysqli_stmt_error($stmt);
+			error_log('Settings query failed: ' . $gm_last_db_error);
 			mysqli_stmt_close($stmt);
 			return false;
 		}
@@ -45,7 +52,8 @@ function set_query($conn, $sql, array $params = [])
 		mysqli_stmt_close($stmt);
 	} catch (mysqli_sql_exception $error) {
 		// This server reports database errors as exceptions.
-		error_log('Settings query failed: ' . $error->getMessage());
+		$gm_last_db_error = $error->getMessage();
+		error_log('Settings query failed: ' . $gm_last_db_error);
 		return false;
 	}
 	if ($result === false) {
@@ -538,22 +546,73 @@ if ($post && isset($_POST['import_project']) && $detail) {
 		$now = date('Y-m-d H:i:s');
 		$ok = true;
 		$proj_id = 0;
-		mysqli_begin_transaction($conn);
+		$save_error = '';
+
+		// Match the columns that actually exist on this server's tables and satisfy any strict NOT NULL fields.
+		$proj_table_cols = [];
+		foreach (set_query($conn, 'SHOW COLUMNS FROM tbl_proj') ?: [] as $col) {
+			$proj_table_cols[$col['Field']] = $col;
+		}
+		$gm_cols = [];
+		foreach (set_query($conn, 'SHOW COLUMNS FROM tbl_geniemap_import') ?: [] as $col) {
+			$gm_cols[$col['Field']] = true;
+		}
 		$columns = [];
 		$values = [];
 		foreach ($data as $column => $value) {
+			if ($proj_table_cols && !isset($proj_table_cols[$column])) {
+				continue;
+			}
 			if ($value !== null) {
 				$columns[] = $column;
 				$values[] = $value;
 			}
 		}
+		foreach ($proj_table_cols as $field => $col) {
+			if (in_array($field, $columns, true)) {
+				continue;
+			}
+			if ($col['Null'] === 'NO' && $col['Default'] === null && stripos((string) $col['Extra'], 'auto_increment') === false) {
+				$type = strtolower((string) $col['Type']);
+				if (preg_match('/^(tiny|small|medium|big)?int|decimal|float|double/', $type)) {
+					$fallback = 0;
+				} elseif ($type === 'date') {
+					$fallback = date('Y-m-d');
+				} elseif ($type === 'datetime' || $type === 'timestamp') {
+					$fallback = $now;
+				} elseif (preg_match("/^enum\('([^']*)'/", $type, $m)) {
+					$fallback = $m[1];
+				} else {
+					$fallback = '';
+				}
+				$columns[] = $field;
+				$values[] = $fallback;
+			}
+		}
+
+		mysqli_begin_transaction($conn);
 		$ok = (bool) set_query($conn, 'INSERT INTO tbl_proj (' . implode(', ', $columns) . ') VALUES (' . implode(', ', array_fill(0, count($columns), '?')) . ')', $values);
+		if (!$ok) {
+			$save_error = $gm_last_db_error;
+		}
 		if ($ok) {
 			$proj_id = (int) mysqli_insert_id($conn);
+			if ($proj_id <= 0) {
+				$ok = false;
+				$save_error = 'Could not read new project ID after insert.';
+			}
+		}
+		if ($ok) {
 			$alt = mb_substr(implode(', ', array_filter([$own_name, $district, $emirate])), 0, 255);
 			foreach ($gallery as $name) {
-				$ok = $ok && set_query($conn, "INSERT INTO tbl_proj_gallery (proj_id, gallery_img, gallery_img_alt, is_active, tstp) VALUES (?, ?, ?, '1', ?)", [$proj_id, $name, $alt, $now]);
+				if (!set_query($conn, "INSERT INTO tbl_proj_gallery (proj_id, gallery_img, gallery_img_alt, is_active, tstp) VALUES (?, ?, ?, '1', ?)", [$proj_id, $name, $alt, $now])) {
+					$ok = false;
+					$save_error = $gm_last_db_error;
+					break;
+				}
 			}
+		}
+		if ($ok) {
 			foreach (array_slice($plans[0]['items'] ?? [], 0, 24) as $item) {
 				$item_name = trim((string) ($item['name'] ?? ''));
 				$item_text = trim((string) ($item['description'] ?? ''));
@@ -562,20 +621,40 @@ if ($post && isset($_POST['import_project']) && $detail) {
 				$heading = $is_share ? ($item_text !== '' ? $item_text : 'Payment') : $item_name;
 				$share = $is_share ? $item_name : (preg_match('/\d+(\.\d+)?\s*%/', $item_text, $match) ? $match[0] : '');
 				if ($heading !== '') {
-					$ok = $ok && set_query($conn, "INSERT INTO tbl_proj_payplan (proj_id, payplan_heading, payplan_percentage, payplan_status, is_active, tstp) VALUES (?, ?, ?, '', '1', ?)", [$proj_id, mb_substr($heading, 0, 255), mb_substr($share, 0, 255), $now]);
+					if (!set_query($conn, "INSERT INTO tbl_proj_payplan (proj_id, payplan_heading, payplan_percentage, payplan_status, is_active, tstp) VALUES (?, ?, ?, '', '1', ?)", [$proj_id, mb_substr($heading, 0, 255), mb_substr($share, 0, 255), $now])) {
+						$ok = false;
+						$save_error = $gm_last_db_error;
+						break;
+					}
 				}
 			}
-			$raw_json = json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-			$ok = $ok && set_query($conn, 'INSERT INTO tbl_geniemap_import (prj_id, genie_id, genie_name, imported_by, imported_at, raw_data) VALUES (?, ?, ?, ?, ?, ?)', [$proj_id, $view_id, mb_substr((string) ($detail['name'] ?? ''), 0, 255), (string) $_SESSION['email_id'], $now, $raw_json]);
+		}
+		if ($ok) {
+			$raw_json = json_encode($detail, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+			if ($raw_json === false) {
+				$raw_json = '{}';
+			}
+			if (!$gm_cols || isset($gm_cols['raw_data'])) {
+				$ok = (bool) set_query($conn, 'INSERT INTO tbl_geniemap_import (prj_id, genie_id, genie_name, imported_by, imported_at, raw_data) VALUES (?, ?, ?, ?, ?, ?)', [$proj_id, $view_id, mb_substr((string) ($detail['name'] ?? ''), 0, 255), (string) $_SESSION['email_id'], $now, $raw_json]);
+			} else {
+				$ok = (bool) set_query($conn, 'INSERT INTO tbl_geniemap_import (prj_id, genie_id, genie_name, imported_by, imported_at) VALUES (?, ?, ?, ?, ?)', [$proj_id, $view_id, mb_substr((string) ($detail['name'] ?? ''), 0, 255), (string) $_SESSION['email_id'], $now]);
+			}
+			if (!$ok) {
+				$save_error = $gm_last_db_error;
+			}
 		}
 		if ($ok) {
 			mysqli_commit($conn);
-			$logger->log('INSERT', 'tbl_proj', $proj_id, null, $logger->getOldRecordData('tbl_proj', $proj_id), 'Project imported from GenieMap: ' . $form['proj_name']);
+			try {
+				$logger->log('INSERT', 'tbl_proj', $proj_id, null, $logger->getOldRecordData('tbl_proj', $proj_id), 'Project imported from GenieMap: ' . $form['proj_name']);
+			} catch (\Throwable $e) {
+				error_log('GenieMap activity log failed: ' . $e->getMessage());
+			}
 			header('Location: ' . $self . '?imported=' . $proj_id);
 			exit;
 		}
 		mysqli_rollback($conn);
-		$errors[] = 'The project could not be saved. Nothing was imported; please try again.';
+		$errors[] = 'The project could not be saved' . ($save_error !== '' ? ' (' . $save_error . ')' : '') . '. Nothing was imported; please try again.';
 	}
 	foreach ($errors ? $stored : [] as $file) {
 		if (is_file($file)) {

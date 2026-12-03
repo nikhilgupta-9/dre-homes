@@ -46,7 +46,9 @@ $socials = [
 $insta = trim($header_info['header_instagram_link'] ?? '');
 $insta_handle = $insta ? '@' . trim(parse_url($insta, PHP_URL_PATH) ?? '', '/') : '';
 $permit = !empty($footer_info['permit_number']) ? $footer_info['permit_number'] : '1007935000';
-$gptw_logo = !empty($header_info['greate_place_logo']) ? dre_img(BASE_URL_IMG . 'header/' . $header_info['greate_place_logo'], 200) : '';
+$gptw_logo = !empty($header_info['greate_place_logo'])
+    ? dre_img(BASE_URL_IMG . 'header/' . $header_info['greate_place_logo'], !empty($page['defer_css']) ? 60 : 200)
+    : '';
 
 // Bottom bar: the design's one-line legal summary, with the numbers taken from the admin's copyright text
 $copyright = strip_tags(html_entity_decode($footer_info['footer_copyright_text'] ?? '', ENT_QUOTES, 'UTF-8'));
@@ -85,7 +87,7 @@ $legal_line = "Registered in Dubai, UAE · License No. $license · RERA office $
               </div>
 <?php if ($gptw_logo) { ?>
               <div class="f-award">
-                <img src="<?= e($gptw_logo) ?>" alt="Great Place To Work — Best Workplaces in Real Estate, Middle East 2026" loading="lazy" />
+                <img src="<?= e($gptw_logo) ?>" alt="Great Place To Work — Best Workplaces in Real Estate, Middle East 2026" <?= !empty($page['defer_css']) ? 'width="60" height="73"' : '' ?> loading="lazy" />
                 <div>
                   <b>Best Workplaces<sup style="font-size: 0.55em">™</sup> in Real Estate</b
                   ><small>Great Place To Work® · Middle East 2026</small>
@@ -230,13 +232,17 @@ $legal_line = "Registered in Dubai, UAE · License No. $license · RERA office $
       </form>
     </div>
 
+    <?php if (!isset($page['jquery']) || $page['jquery']): ?>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js" defer></script>
     <script src="https://cdn.jsdelivr.net/jquery.validation/1.16.0/jquery.validate.min.js" defer></script>
+    <?php endif; ?>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js" defer></script>
+    <?php if (empty($page['lazy_intl_tel_input'])): ?>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/js/intlTelInput.min.js" defer></script>
-    <script src="<?= asset_url('assets/js/main.js') ?>?v=3" defer></script>
+    <?php endif; ?>
+    <script src="<?= asset_url('assets/js/main.js') ?>?v=<?= !empty($page['lazy_intl_tel_input']) ? '4' : '3' ?>" defer></script>
     <script src="<?= asset_url('assets/js/site.js') ?>?v=4" defer></script>
-    <script src="<?= asset_url('assets/js/custom.js') ?>?v=7" defer></script>
+    <script src="<?= asset_url('assets/js/custom.js') ?>?v=9" defer></script>
 <?php foreach ($page['js'] ?? [] as $js) { ?>
     <script src="<?= e(asset_url($js)) ?><?= $js === 'assets/js/suggest.js' ? '?v=4' : '' ?>" defer></script>
 <?php } ?>

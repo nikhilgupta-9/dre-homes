@@ -103,7 +103,7 @@ function proj_set_active($conn, $logger, $id, $active)
 	if ($old[0]['is_active'] === $value) {
 		return true;
 	}
-	if (!proj_query($conn, "UPDATE tbl_proj SET is_active = ? WHERE prj_id = ?", [$value, $id])) {
+	if (!proj_query($conn, "UPDATE tbl_proj SET is_active = ?, tstp = NOW() WHERE prj_id = ?", [$value, $id])) {
 		return false;
 	}
 	$logger->log('UPDATE', 'tbl_proj', $id, ['is_active' => $old[0]['is_active']], ['is_active' => $value], ($active ? 'Buy property shown on website: ' : 'Buy property hidden from website: ') . $old[0]['proj_name']);

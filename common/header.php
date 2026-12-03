@@ -132,17 +132,58 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
         var base_url = '<?= BASE_URL ?>';
     </script>
 
-    <!-- Google Tag Manager (deferred until the browser is idle) -->
+    <!-- Google Tag Manager -->
     <script>
         window.dataLayer = window.dataLayer || [];
-        window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
         (function() {
+            var gtmLoaded = false;
             function loadGTM() {
+                if (gtmLoaded) return;
+                gtmLoaded = true;
                 var s = document.createElement('script');
                 s.async = true;
                 s.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-NDFF757K';
                 document.head.appendChild(s);
             }
+            <?php if (!empty($page['gtm_after_interaction'])): ?>
+            <?php if (!empty($page['gtm_interaction_fallback'])): ?>
+            var gtmInteractionTimer;
+            var gtmTriggered = false;
+            function loadGTMAfterInteraction() {
+                if (gtmTriggered) return;
+                gtmTriggered = true;
+                ['scroll', 'mousemove', 'touchstart', 'keydown', 'pointerdown'].forEach(function(eventName) {
+                    window.removeEventListener(eventName, loadGTMAfterInteraction);
+                });
+                window.clearTimeout(gtmInteractionTimer);
+                window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
+                loadGTM();
+            }
+            ['scroll', 'mousemove', 'touchstart', 'keydown', 'pointerdown'].forEach(function(eventName) {
+                window.addEventListener(eventName, loadGTMAfterInteraction, { once: true, passive: true });
+            });
+            function scheduleGTMFallback() {
+                gtmInteractionTimer = window.setTimeout(loadGTMAfterInteraction, 3500);
+            }
+            if (document.readyState === 'complete') {
+                scheduleGTMFallback();
+            } else {
+                window.addEventListener('load', scheduleGTMFallback, { once: true });
+            }
+            <?php else: ?>
+            function loadGTMAfterInteraction() {
+                ['pointerdown', 'keydown', 'scroll'].forEach(function(eventName) {
+                    window.removeEventListener(eventName, loadGTMAfterInteraction);
+                });
+                window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
+                loadGTM();
+            }
+            ['pointerdown', 'keydown', 'scroll'].forEach(function(eventName) {
+                window.addEventListener(eventName, loadGTMAfterInteraction, { once: true, passive: true });
+            });
+            <?php endif; ?>
+            <?php else: ?>
+            window.dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
             function scheduleGTM() {
                 if ('requestIdleCallback' in window) {
                     window.requestIdleCallback(loadGTM, { timeout: 3000 });
@@ -155,6 +196,7 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
             } else {
                 window.addEventListener('load', scheduleGTM, { once: true });
             }
+            <?php endif; ?>
         })();
     </script>
     <!-- End Google Tag Manager -->
@@ -170,9 +212,11 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
     <?= get_theme_font_links($theme_settings) ?>
     <!-- Preconnect to CDN -->
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin />
+    <?php if (!isset($page['font_awesome']) || $page['font_awesome']): ?>
     <!-- Font Awesome: loaded without blocking the first paint (icons pop in a moment after). -->
     <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'" />
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" /></noscript>
+    <?php endif; ?>
 
     <meta name="theme-color" content="<?= !empty($theme_settings['night_bg_color']) ? htmlspecialchars($theme_settings['night_bg_color'], ENT_QUOTES, 'UTF-8') : '#14110e' ?>" />
     <script>
@@ -193,20 +237,77 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
     </script>
 
     <!-- Stylesheets -->
+    <?php if (!empty($page['defer_css'])): ?>
+    <style>
+      *,*::before,*::after{box-sizing:border-box}
+      html{scroll-behavior:smooth}
+      body{margin:0;min-height:100vh;background:#14110e;color:#f5f0e9;font-family:Arial,Helvetica,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+      a{color:inherit;text-decoration:none}
+      nav{position:fixed;top:18px;left:0;right:0;z-index:50}
+      nav>.wrap,.ph-hero>.wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 28px}
+      .nav-in{height:68px;padding:0 14px 0 26px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(22,19,17,.78);display:flex;align-items:center;justify-content:space-between}
+      .brand{display:flex;align-items:center;gap:14px}
+      .brand .sep{width:1px;height:28px;background:rgba(255,255,255,.2)}
+      .logo{display:flex;align-items:center}
+      .site-logo{display:block;width:auto;height:54px}
+      .gptw{position:relative;display:block;flex:none;width:50px;height:62px}
+      .gptw-badge,.gptw-badge img{display:block;width:100%;height:100%}
+      .ph-hero{position:relative;display:flex;align-items:flex-end;min-height:84vh;padding:170px 0 70px;overflow:hidden}
+      .ph-bg{position:absolute;inset:0;z-index:0;overflow:hidden;transform:scale(1.06)}
+      .ph-bg img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center 35%}
+      .ph-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,17,14,.55),rgba(11,6,23,.45) 35%,#14110e 97%),linear-gradient(90deg,rgba(20,17,14,.85),rgba(20,17,14,.1) 75%)}
+      .ph-hero>.wrap{position:relative;z-index:1}
+      .crumbs{display:flex;gap:10px;margin-bottom:26px;color:#b9afa3;font-size:13px}
+      .dp-head{display:grid;grid-template-columns:auto 1fr;gap:34px;align-items:end}
+      .dp-logo{width:190px;height:190px;padding:30px;border:1px solid rgba(255,255,255,.15);border-radius:32px;background:rgba(255,255,255,.08);display:grid;place-items:center}
+      .dp-logo img{display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain}
+      .dp-hero h1{margin:14px 0 18px;font-size:clamp(52px,7vw,108px);line-height:.95;font-weight:300;letter-spacing:-.04em}
+      .dp-hero .sub{max-width:640px;margin:0 0 26px;color:#cec4b8}
+      .eyebrow{display:inline-flex;align-items:center;gap:12px;color:#c5a77f;font-size:11px;font-weight:600;letter-spacing:.32em;text-transform:uppercase}
+      .eyebrow::before{content:"";width:34px;height:1px;background:linear-gradient(90deg,transparent,#c5a77f)}
+      .serif{font-family:Georgia,"Times New Roman",serif;font-weight:200;letter-spacing:-.025em}
+      .gold-text{color:#d2b58f}
+      .story-cta{display:flex;flex-wrap:wrap;gap:12px}
+      .btn{display:inline-flex;align-items:center;gap:12px;padding:10px 18px;border:1px solid transparent;border-radius:999px;font-size:12.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
+      .btn-gold{background:#c5a77f;color:#17130f}
+      .btn-glass{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.08)}
+      @media(max-width:768px){nav{top:10px}.nav-in{height:60px;padding:0 14px}.site-logo{height:44px}.dp-head{grid-template-columns:1fr;gap:20px;align-items:start}.dp-logo{width:120px;height:120px;padding:18px}.dp-hero{min-height:0;padding:125px 0 46px}.dp-hero h1{font-size:clamp(42px,12vw,68px)}nav>.wrap,.ph-hero>.wrap{padding-right:18px;padding-left:18px}.crumbs{font-size:11px;gap:7px}}
+    </style>
+    <?php endif; ?>
+    <?php if (!empty($page['defer_css'])): ?>
+    <link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') ?>" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') ?>" /></noscript>
+    <link rel="stylesheet" href="<?= asset_url('assets/css/main.css') ?>?v=6" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= asset_url('assets/css/main.css') ?>?v=6" /></noscript>
+    <?php else: ?>
     <link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') ?>" />
     <link rel="stylesheet" href="<?= asset_url('assets/css/main.css') ?>?v=6" />
+    <?php endif; ?>
     <?php foreach ($page['css'] as $css): ?>
+    <?php $page_css_version = !empty($page['defer_css']) && $css === 'assets/css/pages/developers-single.css' ? '?v=4' : ''; ?>
+    <?php if (!empty($page['defer_css'])): ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url($css) . $page_css_version) ?>" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= htmlspecialchars(asset_url($css) . $page_css_version) ?>" /></noscript>
+    <?php else: ?>
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url($css)) ?>" />
+    <?php endif; ?>
     <?php endforeach; ?>
     <!-- intl-tel-input styles: same non-blocking load as Font Awesome above. -->
+    <?php if (empty($page['lazy_intl_tel_input'])): ?>
     <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/css/intlTelInput.css" onload="this.onload=null;this.rel='stylesheet'" />
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/css/intlTelInput.css" /></noscript>
+    <?php endif; ?>
+    <?php if (!empty($page['defer_css'])): ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>" /></noscript>
+    <?php else: ?>
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>" />
+    <?php endif; ?>
     
     <!-- Dynamic Website Theme Overrides -->
     <?= render_theme_css($theme_settings) ?>
   </head>
-  <body>
+  <body<?= !empty($page['lazy_intl_tel_input']) ? ' data-lazy-intl-tel-input="true" data-cwv-optimization="sharafi"' : '' ?>>
     <!-- Google Tag Manager (noscript) -->
     <noscript>
         <iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NDFF757K" height="0" width="0" style="display:none;visibility:hidden;border:none;"></iframe>
@@ -233,12 +334,20 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
               <span class="gptw-rib" aria-hidden="true"></span>
               <span class="gptw-badge">
                 <img
-                  src="<?= htmlspecialchars(dre_img(BASE_URL_IMG . 'header/' . $header_details['greate_place_logo'], 200)) ?>"
-                  alt="Great Place To Work — Best Workplaces in Real Estate, Middle East 2026" />
+                  src="<?= htmlspecialchars(dre_img(BASE_URL_IMG . 'header/' . $header_details['greate_place_logo'], !empty($page['defer_css']) ? 60 : 200)) ?>"
+                  alt="Great Place To Work — Best Workplaces in Real Estate, Middle East 2026"
+                  width="<?= !empty($page['defer_css']) ? 60 : 200 ?>"
+                  height="<?= !empty($page['defer_css']) ? 73 : 244 ?>"
+                />
                 <i class="gptw-shine" aria-hidden="true"></i>
               </span>
               <span class="gptw-pop glass" aria-hidden="true">
-                <img src="<?= htmlspecialchars(dre_img(BASE_URL_IMG . 'header/' . $header_details['greate_place_logo'], 200)) ?>" alt="" />
+                <img
+                  src="<?= htmlspecialchars(dre_img(BASE_URL_IMG . 'header/' . $header_details['greate_place_logo'], 200)) ?>"
+                  alt=""
+                  width="200"
+                  height="244"
+                />
                 <span>
                   <small>Certified</small><b>Great Place To Work®</b>
                   <span>Best Workplaces™ in Real Estate · Middle East 2026</span>

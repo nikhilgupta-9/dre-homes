@@ -59,3 +59,420 @@
 .dre-current > span {
     flex: 1 1 140px;
 }
+
+/* Compact hero, buttons, filters, and rows for Manage Developers */
+.dre-developers .dre-glass {
+    margin-bottom: 12px;
+}
+.dre-developers .dre-hero {
+    padding: 14px 18px;
+    gap: 14px;
+}
+.dre-developers .dre-hero h1 {
+    font-size: 1.25rem;
+    margin-bottom: 2px;
+}
+.dre-developers .dre-hero p {
+    font-size: 0.82rem;
+}
+.dre-developers .dre-leads-stats {
+    gap: 8px;
+}
+.dre-developers .dre-leads-stats div {
+    min-width: 66px;
+    padding: 6px 10px;
+    border-radius: 10px;
+}
+.dre-developers .dre-leads-stats strong {
+    font-size: 1.05rem;
+}
+.dre-developers .dre-leads-stats span {
+    font-size: 0.72rem;
+}
+.dre-developers .dre-actions a {
+    padding: 7px 12px;
+    font-size: 0.82rem;
+    border-radius: 10px;
+}
+.dre-developers .dre-btn {
+    height: 34px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 0.82rem;
+    line-height: 1;
+    white-space: nowrap;
+}
+.dre-developers .dre-btn.dre-btn-sm {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 8px;
+    font-size: 0.76rem;
+    gap: 5px;
+    margin: 0;
+}
+.dre-developers .dre-btn-danger {
+    color: #b9524a;
+    border-color: rgba(185, 82, 74, 0.25);
+}
+.dre-developers .dre-btn-danger:hover {
+    background: rgba(185, 82, 74, 0.08);
+    color: #963831;
+}
+.dre-developers .dre-icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    font-size: 0.88rem;
+}
+
+/* Featured Developers (DRE Exclusive Sales Partners) panel */
+.dre-dev-featured-panel {
+    padding: 12px 16px;
+}
+.dre-dev-featured-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    margin-bottom: 10px;
+}
+.dre-dev-featured-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+}
+.dre-dev-featured-title h2 {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--dd-ink);
+    font-size: 0.96rem;
+    font-weight: 700;
+}
+.dre-dev-featured-title h2 i {
+    color: #d99a1c;
+}
+.dre-dev-featured-title span {
+    color: var(--dd-muted);
+    font-size: 0.78rem;
+}
+.dre-dev-featured-title a {
+    color: var(--dd-main);
+    font-weight: 600;
+}
+.dre-dev-featured-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+.dre-dev-featured-slot {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 12px;
+    padding: 10px;
+    border: 1px solid rgba(95, 87, 76, 0.14);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.68);
+    align-items: center;
+}
+.dre-dev-featured-slot.is-empty {
+    border-style: dashed;
+    background: rgba(255, 255, 255, 0.42);
+}
+.dre-dev-cover-preview {
+    position: relative;
+    display: block;
+    width: 96px;
+    height: 72px;
+    border-radius: 9px;
+    overflow: hidden;
+    background: rgba(95, 87, 76, 0.10);
+}
+.dre-dev-cover-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+.dre-dev-cover-empty {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--dd-muted);
+    font-size: 1.25rem;
+    opacity: 0.7;
+}
+.dre-dev-slot-badge {
+    position: absolute;
+    top: 5px;
+    left: 5px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: rgba(24, 20, 16, 0.74);
+    color: #fff;
+    font-size: 0.66rem;
+    font-weight: 700;
+    line-height: 1.4;
+}
+.dre-dev-slot-body {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+.dre-dev-slot-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.dre-dev-slot-logo {
+    width: 30px;
+    height: 30px;
+    object-fit: contain;
+    background: #fff;
+    padding: 3px;
+    border-radius: 7px;
+    border: 1px solid rgba(95, 87, 76, 0.12);
+    flex: none;
+}
+.dre-dev-slot-meta {
+    min-width: 0;
+}
+.dre-dev-slot-meta strong {
+    display: block;
+    color: var(--dd-ink);
+    font-size: 0.88rem;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.dre-dev-slot-meta small {
+    display: block;
+    color: var(--dd-muted);
+    font-size: 0.74rem;
+    line-height: 1.3;
+}
+.dre-dev-slot-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.dre-dev-slot-actions form {
+    margin: 0;
+}
+.dre-dev-upload-label {
+    cursor: pointer;
+}
+.dre-dev-pick-form {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.dre-dev-pick-form select {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 28px;
+    font-size: 0.78rem;
+    padding: 0 8px;
+    border: 1px solid rgba(95, 87, 76, 0.22);
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.92);
+}
+
+/* Even, compact filter bar */
+.dre-developers .dre-dev-filter {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px;
+}
+.dre-dev-filter-grid {
+    display: grid;
+    grid-template-columns: minmax(210px, 2fr) repeat(3, minmax(110px, 1fr)) minmax(145px, 1.2fr) 92px;
+    gap: 10px;
+    align-items: end;
+    width: 100%;
+}
+.dre-dev-filter-grid label {
+    margin: 0;
+}
+.dre-dev-filter-grid label > span {
+    margin-bottom: 3px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+.dre-dev-filter-grid input,
+.dre-dev-filter-grid select {
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+    font-size: 0.84rem;
+}
+.dre-dev-filter-grid .dre-leads-search i {
+    bottom: 9px;
+    left: 11px;
+    font-size: 0.82rem;
+}
+.dre-dev-filter-grid .dre-leads-search input {
+    padding-left: 32px;
+}
+.dre-dev-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(95, 87, 76, 0.09);
+    width: 100%;
+}
+.dre-dev-filter-toggles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
+}
+.dre-dev-filter .dre-proj-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    color: var(--dd-ink);
+    font-size: 0.82rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+.dre-dev-filter .dre-proj-check input {
+    width: 15px;
+    height: 15px;
+    accent-color: var(--dd-main);
+    cursor: pointer;
+}
+
+/* Compact table rows & status controls */
+.dre-developers .dre-leads-list {
+    padding: 14px 16px;
+}
+.dre-developers .dre-leads-list .dre-h {
+    margin-bottom: 10px;
+}
+.dre-developers .dre-proj-row {
+    grid-template-columns: 22px minmax(230px, 2fr) minmax(180px, 1.3fr) 105px 190px 108px;
+    gap: 12px;
+    padding: 9px 6px;
+}
+.dre-developers .dre-proj-thumb {
+    width: 56px;
+    height: 44px;
+    border-radius: 10px;
+}
+.dre-developers .dre-proj-name {
+    font-size: 0.92rem;
+}
+.dre-developers .dre-proj-sub {
+    font-size: 0.78rem;
+}
+.dre-developers .dre-proj-pills {
+    margin-top: 4px;
+}
+.dre-developers .dre-pill {
+    padding: 2px 8px;
+    font-size: 0.7rem;
+}
+.dre-pill-featured {
+    background: linear-gradient(120deg, #b88424, #d99a1c);
+    color: #fff;
+    border-color: transparent;
+}
+.dre-dev-status-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.dre-developers .dre-switch {
+    font-size: 0.8rem;
+    gap: 6px;
+}
+.dre-developers .dre-switch i {
+    width: 34px;
+    height: 19px;
+}
+.dre-developers .dre-switch i::after {
+    width: 13px;
+    height: 13px;
+}
+.dre-developers .dre-switch.is-on i::after {
+    left: 18px;
+}
+.dre-dev-feat-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 99px;
+    border: 1px solid rgba(95, 87, 76, 0.22);
+    background: rgba(255, 255, 255, 0.85);
+    color: var(--dd-ink);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+}
+.dre-dev-feat-btn:hover {
+    border-color: #d99a1c;
+    color: #9e6a08;
+}
+.dre-dev-feat-btn.is-on {
+    border-color: transparent;
+    background: linear-gradient(120deg, #b88424, #d99a1c);
+    color: #fff;
+}
+.dre-developers .dre-proj-sync {
+    margin-top: 4px;
+    font-size: 0.73rem;
+}
+
+@media (max-width: 1399px) {
+    .dre-developers .dre-proj-row {
+        grid-template-columns: 22px minmax(220px, 2fr) minmax(160px, 1.2fr) 95px 185px;
+    }
+}
+@media (max-width: 1199px) {
+    .dre-dev-filter-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .dre-dev-filter-grid .dre-leads-search {
+        grid-column: 1 / -1;
+    }
+}
+@media (max-width: 991px) {
+    .dre-dev-featured-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .dre-developers .dre-proj-row {
+        grid-template-columns: 22px 1fr;
+    }
+}
+@media (max-width: 575px) {
+    .dre-dev-filter-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .dre-dev-featured-slot {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .dre-dev-cover-preview {
+        width: 100%;
+        height: 110px;
+    }
+}

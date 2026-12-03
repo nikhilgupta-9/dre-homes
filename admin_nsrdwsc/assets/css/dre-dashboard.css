@@ -1,60 +1,64 @@
-    /* Admin dashboard: glass cards in the website's colours (#5f574c, #ab9889).
+    /* Admin dashboard: refined glass cards in the website's colours (#5f574c, #ab9889).
     Everything is scoped to .dre-dash so no other admin page changes. */
     .dre-dash-content {
         position: relative;
-        /* Soft colour areas behind the cards: this is what the glass blurs. They repeat down the page. */
-        background-color: #efe8e0;
+        background-color: #f3ede6;
         background-image:
-            radial-gradient(620px 300px at 6% 330px, rgba(171, 152, 137, 0.60), transparent 65%),
-            radial-gradient(560px 280px at 97% 300px, rgba(95, 87, 76, 0.34), transparent 62%),
-            radial-gradient(640px 300px at 55% 820px, rgba(214, 190, 160, 0.70), transparent 64%),
-            radial-gradient(520px 260px at 10% 880px, rgba(95, 87, 76, 0.24), transparent 62%);
-        /* Each colour area ends well inside the 1200px tile, so the repeat has no visible edge. */
+            radial-gradient(680px 320px at 8% 120px, rgba(171, 152, 137, 0.24), transparent 65%),
+            radial-gradient(580px 300px at 94% 260px, rgba(95, 87, 76, 0.14), transparent 62%),
+            radial-gradient(640px 320px at 50% 840px, rgba(214, 190, 160, 0.26), transparent 64%);
         background-size: 100% 1200px;
         background-repeat: repeat-y;
     }
     .dre-dash {
         --dd-main: #5f574c;
         --dd-accent: #ab9889;
-        --dd-ink: #2f2a25;
-        --dd-muted: #7c7268;
-        --dd-good: #3f8f6b;
-        --dd-warn: #c08a2e;
-        --dd-bad: #b9524a;
+        --dd-ink: #2a2520;
+        --dd-muted: #766d63;
+        --dd-good: #2f7d5b;
+        --dd-warn: #b57b1b;
+        --dd-bad: #b54840;
         color: var(--dd-ink);
-        padding-bottom: 10px;
+        padding-bottom: 14px;
     }
     .dre-dash a {
         color: var(--dd-main);
     }
 
-    /* The glass surface */
+    /* Crisp frosted card surface */
     .dre-glass {
         position: relative;
+        display: flex;
+        flex-direction: column;
         height: 100%;
-        padding: 22px 24px;
-        border-radius: 20px;
-        background: rgba(255, 255, 255, 0.48);
-        border: 1px solid rgba(255, 255, 255, 0.72);
-        box-shadow: 0 10px 34px rgba(73, 62, 50, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.65);
-        -webkit-backdrop-filter: blur(18px) saturate(140%);
-        backdrop-filter: blur(18px) saturate(140%);
-        transition: transform 0.18s ease, box-shadow 0.18s ease;
+        padding: 20px 22px;
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.80);
+        border: 1px solid rgba(255, 255, 255, 0.94);
+        box-shadow: 0 8px 26px rgba(47, 42, 37, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+        -webkit-backdrop-filter: blur(16px) saturate(135%);
+        backdrop-filter: blur(16px) saturate(135%);
+        transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
     }
     .dre-glass-hover:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 16px 40px rgba(73, 62, 50, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+        transform: translateY(-2px);
+        border-color: rgba(171, 152, 137, 0.45);
+        box-shadow: 0 14px 34px rgba(47, 42, 37, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.95);
     }
     .dre-glass-dark {
-        background: linear-gradient(135deg, rgba(95, 87, 76, 0.90), rgba(140, 122, 106, 0.78));
-        border-color: rgba(255, 255, 255, 0.22);
+        background: linear-gradient(135deg, #3c342d 0%, #5f574c 55%, #827161 100%);
+        border-color: rgba(255, 255, 255, 0.16);
+        box-shadow: 0 12px 32px rgba(47, 42, 37, 0.18);
         color: #fff;
     }
     .dre-dash .row {
         margin-bottom: 0;
     }
     .dre-dash .dre-col {
-        margin-bottom: 24px;
+        margin-bottom: 18px;
+    }
+    .dre-dash .dre-col-tight {
+        margin-bottom: 18px;
     }
 
     .dre-h {
@@ -62,72 +66,80 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        margin-bottom: 16px;
+        margin-bottom: 14px;
     }
     .dre-h h3 {
         margin: 0;
-        font-size: 1.12rem;
-        font-weight: 600;
+        font-size: 1.02rem;
+        font-weight: 700;
         color: var(--dd-ink);
+        letter-spacing: -0.01em;
     }
     .dre-h small {
         display: block;
         margin-top: 2px;
         color: var(--dd-muted);
-        font-size: 0.82rem;
+        font-size: 0.78rem;
         font-weight: 400;
     }
     .dre-h a {
         flex: none;
-        font-size: 0.85rem;
+        font-size: 0.82rem;
         font-weight: 600;
         white-space: nowrap;
     }
 
     /* Greeting */
     .dre-hero {
-        display: flex;
+        height: auto;
+        flex-direction: row;
         flex-wrap: wrap;
         align-items: center;
         justify-content: space-between;
-        gap: 18px;
-        padding: 26px 28px;
+        gap: 16px;
+        padding: 20px 24px;
     }
     .dre-hero h1 {
-        margin: 0 0 4px;
-        font-size: 1.7rem;
-        font-weight: 600;
+        margin: 0 0 3px;
+        font-size: 1.48rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
         color: #fff;
     }
     .dre-hero p {
         margin: 0;
+        font-size: 0.88rem;
         color: rgba(255, 255, 255, 0.82);
     }
     .dre-actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 10px;
+        gap: 8px;
     }
     .dre-dash .dre-actions a {
         display: inline-flex;
         align-items: center;
-        gap: 8px;
-        padding: 10px 16px;
-        border-radius: 12px;
-        background: rgba(255, 255, 255, 0.16);
-        border: 1px solid rgba(255, 255, 255, 0.30);
+        gap: 7px;
+        height: 36px;
+        padding: 0 13px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.14);
+        border: 1px solid rgba(255, 255, 255, 0.24);
         color: #fff;
-        font-weight: 500;
+        font-size: 0.82rem;
+        font-weight: 600;
         -webkit-backdrop-filter: blur(8px);
         backdrop-filter: blur(8px);
-        transition: background 0.15s ease;
+        transition: background 0.15s ease, transform 0.15s ease;
     }
     .dre-dash .dre-actions a:hover {
-        background: rgba(255, 255, 255, 0.30);
+        background: rgba(255, 255, 255, 0.26);
+        transform: translateY(-1px);
         text-decoration: none;
     }
     .dre-dash .dre-actions a.dre-primary {
         background: #fff;
+        border-color: #fff;
         color: var(--dd-main);
     }
 
@@ -140,18 +152,21 @@
     }
     .dre-kpi-label {
         color: var(--dd-muted);
-        font-size: 0.86rem;
-        font-weight: 500;
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
     }
     .dre-kpi-value {
-        margin: 4px 0 6px;
-        font-size: 2.1rem;
-        font-weight: 600;
+        margin: 6px 0 6px;
+        font-size: 1.95rem;
+        font-weight: 700;
         line-height: 1.1;
+        font-variant-numeric: tabular-nums;
         color: var(--dd-ink);
     }
     .dre-kpi-note {
-        font-size: 0.82rem;
+        font-size: 0.8rem;
         color: var(--dd-muted);
     }
     .dre-up {
@@ -167,57 +182,90 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 46px;
-        height: 46px;
-        border-radius: 14px;
+        width: 42px;
+        height: 42px;
+        border-radius: 12px;
+        background: rgba(95, 87, 76, 0.10);
+        color: var(--dd-main);
+        font-size: 1.05rem;
+        transition: background 0.18s ease, color 0.18s ease;
+    }
+    .dre-glass-hover:hover .dre-icon {
         background: linear-gradient(135deg, var(--dd-main), var(--dd-accent));
         color: #fff;
-        font-size: 1.15rem;
-        box-shadow: 0 6px 16px rgba(95, 87, 76, 0.28);
     }
 
     /* Small count tiles */
     .dre-mini {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-        gap: 12px;
+        gap: 10px;
     }
     .dre-dash .dre-mini a {
-        display: block;
-        padding: 14px 16px;
-        border-radius: 14px;
-        background: rgba(255, 255, 255, 0.50);
-        border: 1px solid rgba(255, 255, 255, 0.70);
+        display: flex;
+        flex-direction: column;
+        padding: 13px 14px;
+        border-radius: 13px;
+        background: rgba(255, 255, 255, 0.72);
+        border: 1px solid rgba(95, 87, 76, 0.10);
         color: var(--dd-ink);
-        transition: background 0.15s ease, transform 0.15s ease;
+        transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
     }
     .dre-dash .dre-mini a:hover {
-        background: rgba(255, 255, 255, 0.82);
+        background: #fff;
+        border-color: var(--dd-accent);
         transform: translateY(-2px);
         text-decoration: none;
     }
+    .dre-mini-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 10px;
+    }
+    .dre-mini-ico {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: rgba(95, 87, 76, 0.09);
+        color: var(--dd-main);
+        font-size: 0.88rem;
+    }
+    .dre-mini-arrow {
+        color: var(--dd-muted);
+        font-size: 0.76rem;
+        opacity: 0.55;
+        transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    .dre-dash .dre-mini a:hover .dre-mini-arrow {
+        opacity: 1;
+        transform: translate(1px, -1px);
+    }
     .dre-mini strong {
         display: block;
-        font-size: 1.45rem;
-        font-weight: 600;
+        font-size: 1.35rem;
+        font-weight: 700;
+        line-height: 1.15;
+        font-variant-numeric: tabular-nums;
     }
-    .dre-mini span {
+    .dre-mini span:last-child {
         color: var(--dd-muted);
-        font-size: 0.82rem;
-    }
-    .dre-mini i {
-        float: right;
-        color: var(--dd-accent);
-        font-size: 1rem;
+        font-size: 0.78rem;
+        margin-top: 2px;
     }
 
     /* Month bars */
     .dre-bars {
         display: flex;
         align-items: flex-end;
-        gap: 8px;
-        height: 210px;
-        padding-top: 22px;
+        gap: 10px;
+        height: 215px;
+        padding: 26px 4px 0;
+        background-image: linear-gradient(to top, rgba(95, 87, 76, 0.08) 1px, transparent 1px);
+        background-size: 100% 44px;
     }
     .dre-bar {
         position: relative;
@@ -538,4 +586,221 @@
         .dre-glass, .dre-dash .dre-mini a {
             transition: none;
         }
+    }
+
+    /* Interactive dashboard enhancements */
+    .dre-h-wrap {
+        flex-wrap: wrap;
+        gap: 8px 12px;
+    }
+    .dre-dash-alerts {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.76);
+        border: 1px solid rgba(255, 255, 255, 0.94);
+        box-shadow: 0 4px 16px rgba(47, 42, 37, 0.05);
+    }
+    .dre-dash-alert-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--dd-main);
+        margin-right: 4px;
+    }
+    .dre-dash-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 11px;
+        border-radius: 99px;
+        background: rgba(95, 87, 76, 0.09);
+        color: var(--dd-ink) !important;
+        font-size: 0.78rem;
+        text-decoration: none;
+        transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .dre-dash-chip:hover {
+        background: rgba(95, 87, 76, 0.16);
+        transform: translateY(-1px);
+        text-decoration: none;
+    }
+    .dre-dash-chip.is-info {
+        background: rgba(15, 143, 126, 0.12);
+        color: #0b6b5e !important;
+    }
+    .dre-dash-chip.is-warn {
+        background: rgba(192, 138, 46, 0.15);
+        color: #8a5e14 !important;
+    }
+    .dre-dash-chip.is-bad {
+        background: rgba(185, 82, 74, 0.15);
+        color: #9c3f38 !important;
+    }
+    .dre-seg {
+        display: inline-flex;
+        gap: 3px;
+        padding: 3px;
+        border-radius: 10px;
+        background: rgba(95, 87, 76, 0.08);
+    }
+    .dre-seg button {
+        border: 0;
+        background: transparent;
+        color: var(--dd-muted);
+        padding: 4px 10px;
+        border-radius: 8px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+    }
+    .dre-seg button:hover {
+        color: var(--dd-ink);
+    }
+    .dre-seg button.is-on {
+        background: #fff;
+        color: var(--dd-main);
+        box-shadow: 0 2px 6px rgba(47, 42, 37, 0.12);
+    }
+    a.dre-bar {
+        text-decoration: none;
+        color: inherit;
+    }
+    .dre-bar-fill {
+        transition: height 0.25s ease, opacity 0.15s ease;
+    }
+    .dre-bar-tip {
+        position: absolute;
+        left: 50%;
+        top: -6px;
+        transform: translate(-50%, -100%);
+        padding: 4px 8px;
+        border-radius: 8px;
+        background: var(--dd-ink);
+        color: #fff;
+        font-size: 0.72rem;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s ease;
+        z-index: 5;
+    }
+    .dre-bar:hover .dre-bar-tip {
+        opacity: 1;
+    }
+    a.dre-meter-link {
+        display: block;
+        padding: 7px 9px;
+        margin: 0 -9px 6px;
+        border-radius: 10px;
+        text-decoration: none;
+        color: inherit;
+        transition: background 0.15s ease;
+    }
+    a.dre-meter-link:hover {
+        background: rgba(95, 87, 76, 0.06);
+        text-decoration: none;
+    }
+    a.dre-meter-link .dre-meter-top i {
+        font-size: 0.72rem;
+        opacity: 0.65;
+    }
+    .dre-tab-pane.is-hidden {
+        display: none;
+    }
+    .dre-list-links li {
+        padding: 0;
+    }
+    .dre-list-row-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        padding: 9px 8px;
+        margin: 0 -8px;
+        border-radius: 12px;
+        color: inherit !important;
+        text-decoration: none;
+        transition: background 0.15s ease;
+    }
+    .dre-list-row-link:hover {
+        background: rgba(95, 87, 76, 0.06);
+        text-decoration: none;
+    }
+    .dre-list-thumb {
+        position: relative;
+        flex: none;
+        width: 48px;
+        height: 38px;
+        border-radius: 10px;
+        overflow: hidden;
+        background: rgba(95, 87, 76, 0.10);
+        color: var(--dd-accent);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.95rem;
+    }
+    .dre-list-thumb img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+    }
+    .dre-list-main span i {
+        font-size: 0.75rem;
+        color: var(--dd-accent);
+        margin-right: 3px;
+    }
+    .dre-list-side small {
+        display: block;
+        margin-top: 3px;
+        color: var(--dd-muted);
+        font-size: 0.74rem;
+    }
+    .dre-avatar.is-good {
+        background: rgba(63, 143, 107, 0.14);
+        color: #2c7353;
+    }
+    .dre-avatar.is-bad {
+        background: rgba(185, 82, 74, 0.14);
+        color: #9c3f38;
+    }
+    .dre-card-foot {
+        margin-top: auto;
+        padding-top: 12px;
+        border-top: 1px solid rgba(95, 87, 76, 0.09);
+        font-size: 0.8rem;
+        font-weight: 600;
+    }
+    .dre-card-foot a {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    .dre-dash-missing-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        margin-top: auto;
+        padding-top: 12px;
+        border-top: 1px solid rgba(95, 87, 76, 0.10);
+        font-size: 0.8rem;
+    }
+    .dre-dash-missing-links a {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--dd-main);
+        font-weight: 500;
     }

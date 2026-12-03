@@ -180,20 +180,37 @@ if (empty($_SESSION['email_id'])) {
 							$listings_prev_30 = (int) dash_value($conn, "SELECT COUNT(*) FROM tbl_proj WHERE is_active = '1' AND proj_posted_on >= CURDATE() - INTERVAL 59 DAY AND proj_posted_on < CURDATE() - INTERVAL 29 DAY");
 							$listings_change = $listings_prev_30 > 0 ? (int) round(($listings_30 - $listings_prev_30) * 100 / $listings_prev_30) : null;
 
-							// Live listings added per month, last 12 months including this one.
-							$month_counts = [];
-							foreach (dash_rows($conn, "SELECT DATE_FORMAT(proj_posted_on, '%Y-%m') AS ym, COUNT(*) AS n FROM tbl_proj WHERE is_active = '1' AND proj_posted_on >= DATE_FORMAT(CURDATE() - INTERVAL 11 MONTH, '%Y-%m-01') GROUP BY ym") as $row) {
-								$month_counts[$row['ym']] = (int) $row['n'];
+							// Live listings added per month, last 12 months including this one (broken down by All / Projects / Buy / Rent).
+							$month_series_raw = ['all' => [], 'projects' => [], 'buy' => [], 'rent' => []];
+							foreach (dash_rows($conn, "SELECT DATE_FORMAT(proj_posted_on, '%Y-%m') AS ym, prj_type_id, COUNT(*) AS n FROM tbl_proj WHERE is_active = '1' AND proj_posted_on >= DATE_FORMAT(CURDATE() - INTERVAL 11 MONTH, '%Y-%m-01') GROUP BY ym, prj_type_id") as $row) {
+								$ym = (string) $row['ym'];
+								$tid = (int) $row['prj_type_id'];
+								$n = (int) $row['n'];
+								$month_series_raw['all'][$ym] = ($month_series_raw['all'][$ym] ?? 0) + $n;
+								$bucket = $tid === 7 ? 'buy' : ($tid === 8 ? 'rent' : 'projects');
+								$month_series_raw[$bucket][$ym] = ($month_series_raw[$bucket][$ym] ?? 0) + $n;
 							}
-							$months = [];
+							$months_by_series = ['all' => [], 'projects' => [], 'buy' => [], 'rent' => []];
 							for ($i = 11; $i >= 0; $i--) {
 								$stamp = strtotime(date('Y-m-01') . " -$i month");
-								$months[] = ['label' => date('M', $stamp), 'title' => date('F Y', $stamp), 'count' => $month_counts[date('Y-m', $stamp)] ?? 0];
+								$ym = date('Y-m', $stamp);
+								foreach (array_keys($months_by_series) as $series_key) {
+									$months_by_series[$series_key][] = [
+										'label' => date('M', $stamp),
+										'title' => date('F Y', $stamp),
+										'count' => $month_series_raw[$series_key][$ym] ?? 0,
+									];
+								}
 							}
+							$months = $months_by_series['all'];
 							$month_max = max(1, max(array_column($months, 'count')));
-							$listing_types = dash_rows($conn, "SELECT COALESCE(t.proj_type_name, 'Other') AS type_name, COUNT(*) AS n FROM tbl_proj p LEFT JOIN tbl_proj_type t ON t.prj_type_id = p.prj_type_id WHERE p.is_active = '1' GROUP BY type_name ORDER BY n DESC");
+							$listing_types = dash_rows($conn, "SELECT p.prj_type_id, COALESCE(t.proj_type_name, 'Other') AS type_name, COUNT(*) AS n FROM tbl_proj p LEFT JOIN tbl_proj_type t ON t.prj_type_id = p.prj_type_id WHERE p.is_active = '1' GROUP BY p.prj_type_id, type_name ORDER BY n DESC");
 							$listing_type_max = $listing_types ? max(1, (int) $listing_types[0]['n']) : 1;
-							$recent_projects = dash_rows($conn, "SELECT p.prj_id, p.proj_name, p.proj_location, p.proj_posted_on, COALESCE(t.proj_type_name, '') AS type_name FROM tbl_proj p LEFT JOIN tbl_proj_type t ON t.prj_type_id = p.prj_type_id WHERE p.is_active = '1' ORDER BY p.prj_id DESC LIMIT 5");
+							$recent_projects = dash_rows($conn, "SELECT p.prj_id, p.prj_type_id, p.proj_name, p.proj_location, p.prj_thumb_img, p.proj_posted_on, p.is_active, COALESCE(t.proj_type_name, '') AS type_name FROM tbl_proj p LEFT JOIN tbl_proj_type t ON t.prj_type_id = p.prj_type_id WHERE p.is_active = '1' ORDER BY p.prj_id DESC LIMIT 5");
+							$hidden_projects = dash_rows($conn, "SELECT p.prj_id, p.prj_type_id, p.proj_name, p.proj_location, p.prj_thumb_img, p.proj_posted_on, p.is_active, COALESCE(t.proj_type_name, '') AS type_name FROM tbl_proj p LEFT JOIN tbl_proj_type t ON t.prj_type_id = p.prj_type_id WHERE p.is_active <> '1' ORDER BY p.prj_id DESC LIMIT 5");
+							$has_geniemap_table = dash_table_exists($conn, 'tbl_geniemap_import');
+							$geniemap_projects = $has_geniemap_table ? dash_rows($conn, "SELECT p.prj_id, p.prj_type_id, p.proj_name, p.proj_location, p.prj_thumb_img, g.imported_at AS proj_posted_on, p.is_active, COALESCE(t.proj_type_name, '') AS type_name FROM tbl_geniemap_import g JOIN tbl_proj p ON p.prj_id = g.prj_id LEFT JOIN tbl_proj_type t ON t.prj_type_id = p.prj_type_id ORDER BY g.imported_at DESC LIMIT 5") : [];
+							$geniemap_hidden_count = $has_geniemap_table ? (int) dash_value($conn, "SELECT COUNT(*) FROM tbl_geniemap_import g JOIN tbl_proj p ON p.prj_id = g.prj_id WHERE p.is_active <> '1'") : 0;
 
 							// How complete the listing data is (numbers come from the AI facts table when it exists).
 							$quality = [];
@@ -202,10 +219,10 @@ if (empty($_SESSION['email_id'])) {
 								if ($q && (int) $q[0]['total'] > 0) {
 									$total = (int) $q[0]['total'];
 									$quality = [
-										['Price', (int) $q[0]['price'], $total],
-										['Bedrooms', (int) $q[0]['bedrooms'], $total],
-										['Size', (int) $q[0]['size'], $total],
-										['Handover date', (int) $q[0]['handover'], $total],
+										['Price', (int) $q[0]['price'], $total, 'manage-project.php?missing=price'],
+										['Bedrooms', (int) $q[0]['bedrooms'], $total, 'manage-project.php?missing=bedrooms'],
+										['Size', (int) $q[0]['size'], $total, 'manage-project.php'],
+										['Handover date', (int) $q[0]['handover'], $total, 'manage-project.php'],
 									];
 								}
 							}
@@ -248,7 +265,7 @@ if (empty($_SESSION['email_id'])) {
 							$greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
 							$table_labels = ['tbl_proj' => 'Project', 'tbl_blog' => 'Blog', 'tbl_news' => 'News', 'tbl_community' => 'Community', 'tbl_developer' => 'Developer', 'tbl_team' => 'Team member', 'tbl_login' => 'User'];
 							?>
-							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=2" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=4" rel="stylesheet" type="text/css" />
 
 							<div class="dre-dash dre-home">
 
@@ -262,12 +279,39 @@ if (empty($_SESSION['email_id'])) {
 											</div>
 											<div class="dre-actions">
 												<a class="dre-primary" href="<?= BASE_URL ?>add-project.php"><i class="fa-solid fa-plus"></i> Add project</a>
+												<a href="<?= BASE_URL ?>import-geniemap.php"><i class="bi bi-geo-alt-fill"></i> Import GenieMap</a>
+												<a href="<?= BASE_URL ?>add-developer.php"><i class="fa-solid fa-building"></i> Add developer</a>
 												<a href="<?= BASE_URL ?>add-blog.php"><i class="fa-solid fa-pen"></i> Write blog</a>
 												<a href="<?= BASE_URL_HOME ?>" target="_blank" rel="noopener"><i class="fa-solid fa-arrow-up-right-from-square"></i> Open website</a>
 											</div>
 										</div>
 									</div>
 								</div>
+
+								<?php if ($listings_inactive > 0 || $missing_image > 0 || $missing_meta > 0 || $geniemap_hidden_count > 0 || $failed_logins_7 > 0): ?>
+								<div class="row">
+									<div class="col-12 dre-col dre-col-tight">
+										<div class="dre-dash-alerts" aria-label="Items needing attention">
+											<span class="dre-dash-alert-label"><i class="bi bi-lightning-charge-fill"></i> Needs attention</span>
+											<?php if ($listings_inactive > 0): ?>
+												<a class="dre-dash-chip" href="<?= BASE_URL ?>manage-project.php?status=inactive"><i class="bi bi-eye-slash"></i> <strong><?= number_format($listings_inactive) ?></strong> hidden listings</a>
+											<?php endif; ?>
+											<?php if ($geniemap_hidden_count > 0): ?>
+												<a class="dre-dash-chip is-info" href="<?= BASE_URL ?>manage-project.php?source=geniemap&amp;status=inactive"><i class="bi bi-geo-alt-fill"></i> <strong><?= number_format($geniemap_hidden_count) ?></strong> GenieMap awaiting review</a>
+											<?php endif; ?>
+											<?php if ($missing_image > 0): ?>
+												<a class="dre-dash-chip is-warn" href="<?= BASE_URL ?>manage-project.php?missing=image"><i class="bi bi-image"></i> <strong><?= number_format($missing_image) ?></strong> missing image</a>
+											<?php endif; ?>
+											<?php if ($missing_meta > 0): ?>
+												<a class="dre-dash-chip is-warn" href="<?= BASE_URL ?>manage-project.php?missing=meta"><i class="bi bi-search"></i> <strong><?= number_format($missing_meta) ?></strong> missing meta</a>
+											<?php endif; ?>
+											<?php if ($failed_logins_7 > 0): ?>
+												<a class="dre-dash-chip is-bad" href="<?= BASE_URL ?>manage-login-logs.php"><i class="bi bi-shield-exclamation"></i> <strong><?= number_format($failed_logins_7) ?></strong> failed sign-ins (7d)</a>
+											<?php endif; ?>
+										</div>
+									</div>
+								</div>
+								<?php endif; ?>
 
 								<!-- Main numbers -->
 								<div class="row">
@@ -330,18 +374,24 @@ if (empty($_SESSION['email_id'])) {
 								<!-- Listings added over time, and by type -->
 								<div class="row">
 									<div class="col-xl-8 dre-col">
-										<div class="dre-glass">
-											<div class="dre-h">
-												<h3>Listings added per month<small>Last 12 months, live listings only</small></h3>
-												<a href="<?= BASE_URL ?>manage-project.php">All listings <i class="fa-solid fa-arrow-right"></i></a>
+										<div class="dre-glass" id="dreChartCard">
+											<div class="dre-h dre-h-wrap">
+												<h3>Listings added per month<small id="dreChartSub">Last 12 months &middot; <?= number_format(array_sum(array_column($months, 'count'))) ?> live listings</small></h3>
+												<div class="dre-seg" role="tablist" aria-label="Filter chart by listing category">
+													<button type="button" class="is-on" data-series="all">All</button>
+													<button type="button" data-series="projects">Projects</button>
+													<button type="button" data-series="buy">Buy</button>
+													<button type="button" data-series="rent">Rent</button>
+												</div>
 											</div>
-											<div class="dre-bars" role="img" aria-label="Listings added per month for the last 12 months">
+											<div class="dre-bars" id="dreMonthBars" role="img" aria-label="Listings added per month for the last 12 months">
 												<?php foreach ($months as $index => $month): ?>
-													<div class="dre-bar<?= $index === 11 ? ' dre-bar-now' : '' ?>" title="<?= dash_e($month['title']) ?>: <?= number_format($month['count']) ?> listings">
+													<a href="<?= BASE_URL ?>manage-project.php" class="dre-bar<?= $index === 11 ? ' dre-bar-now' : '' ?>" title="<?= dash_e($month['title']) ?>: <?= number_format($month['count']) ?> listings" data-idx="<?= $index ?>">
+														<div class="dre-bar-tip"><?= dash_e($month['title']) ?>: <b><?= number_format($month['count']) ?></b></div>
 														<div class="dre-bar-num"><?= $month['count'] > 0 ? number_format($month['count']) : '' ?></div>
 														<div class="dre-bar-fill" style="height: <?= round($month['count'] * 100 / $month_max, 1) ?>%"></div>
 														<div class="dre-bar-label"><?= dash_e($month['label']) ?></div>
-													</div>
+													</a>
 												<?php endforeach; ?>
 											</div>
 										</div>
@@ -349,16 +399,19 @@ if (empty($_SESSION['email_id'])) {
 									<div class="col-xl-4 dre-col">
 										<div class="dre-glass">
 											<div class="dre-h">
-												<h3>Listings by type<small>Live on the website</small></h3>
+												<h3>Listings by type<small>Click a category to manage</small></h3>
 											</div>
 											<?php if (!$listing_types): ?>
 												<div class="dre-empty">No live listings yet.</div>
 											<?php endif; ?>
-											<?php foreach ($listing_types as $type): ?>
-												<div class="dre-meter">
-													<div class="dre-meter-top"><span><?= dash_e($type['type_name']) ?></span><span><?= number_format($type['n']) ?></span></div>
+											<?php foreach ($listing_types as $type):
+												$tid = (int) ($type['prj_type_id'] ?? 0);
+												$t_url = $tid === 7 ? BASE_URL . 'manage-buy-project.php' : ($tid === 8 ? BASE_URL . 'manage-rent-project.php' : BASE_URL . 'manage-project.php' . ($tid > 0 ? '?type=' . $tid : ''));
+											?>
+												<a href="<?= dash_e($t_url) ?>" class="dre-meter dre-meter-link">
+													<div class="dre-meter-top"><span><?= dash_e($type['type_name']) ?></span><span><?= number_format($type['n']) ?> <i class="bi bi-chevron-right"></i></span></div>
 													<div class="dre-track"><i style="width: <?= round($type['n'] * 100 / $listing_type_max, 1) ?>%"></i></div>
-												</div>
+												</a>
 											<?php endforeach; ?>
 										</div>
 									</div>
@@ -367,51 +420,81 @@ if (empty($_SESSION['email_id'])) {
 								<!-- Newest listings, data to fix -->
 								<div class="row">
 									<div class="col-xl-7 dre-col">
-										<div class="dre-glass">
-											<div class="dre-h">
-												<h3>Newest listings<small>Most recently added</small></h3>
-												<a href="<?= BASE_URL ?>manage-project.php">All <i class="fa-solid fa-arrow-right"></i></a>
+										<div class="dre-glass" id="dreListingsCard">
+											<div class="dre-h dre-h-wrap">
+												<h3>Listings spotlight<small>Click any row to edit</small></h3>
+												<div class="dre-seg" role="tablist" aria-label="Switch listings tab">
+													<button type="button" class="is-on" data-tab="live">Live (<?= count($recent_projects) ?>)</button>
+													<button type="button" data-tab="hidden">Drafts (<?= count($hidden_projects) ?>)</button>
+													<?php if ($has_geniemap_table): ?>
+														<button type="button" data-tab="geniemap">GenieMap (<?= count($geniemap_projects) ?>)</button>
+													<?php endif; ?>
+												</div>
 											</div>
-											<?php if (!$recent_projects): ?>
-												<div class="dre-empty">No live listings yet.</div>
-											<?php else: ?>
-												<ul class="dre-list">
-													<?php foreach ($recent_projects as $project): ?>
-														<li>
-															<span class="dre-avatar"><i class="fa-solid fa-building"></i></span>
-															<div class="dre-list-main">
-																<strong><?= dash_e($project['proj_name']) ?></strong>
-																<span><?= dash_e($project['proj_location']) ?></span>
-															</div>
-															<div class="dre-list-side">
-																<?php if ($project['type_name'] !== ''): ?><span class="dre-pill"><?= dash_e($project['type_name']) ?></span><br><?php endif; ?>
-																<?= dash_e(dash_ago($project['proj_posted_on'])) ?>
-															</div>
-														</li>
-													<?php endforeach; ?>
-												</ul>
-											<?php endif; ?>
+											<?php
+											$tab_sets = ['live' => $recent_projects, 'hidden' => $hidden_projects];
+											if ($has_geniemap_table) {
+												$tab_sets['geniemap'] = $geniemap_projects;
+											}
+											foreach ($tab_sets as $tab_key => $rows): ?>
+												<div class="dre-tab-pane<?= $tab_key === 'live' ? '' : ' is-hidden' ?>" data-pane="<?= $tab_key ?>">
+													<?php if (!$rows): ?>
+														<div class="dre-empty">Nothing in this list right now.</div>
+													<?php else: ?>
+														<ul class="dre-list dre-list-links">
+															<?php foreach ($rows as $project):
+																$pid = (int) $project['prj_id'];
+																$ptid = (int) ($project['prj_type_id'] ?? 1);
+																$p_edit = ($ptid === 7 ? 'edit-buy-project.php' : ($ptid === 8 ? 'edit-rent-project.php' : 'edit-project.php')) . '?edit=' . base64_encode((string) $pid);
+																$p_thumb = trim((string) ($project['prj_thumb_img'] ?? ''));
+																$p_thumb_first = $p_thumb !== '' ? trim(explode(',', $p_thumb)[0]) : '';
+															?>
+																<li>
+																	<a href="<?= BASE_URL . $p_edit ?>" class="dre-list-row-link">
+																		<span class="dre-list-thumb">
+																			<?php if ($p_thumb_first !== ''): ?>
+																				<img src="<?= BASE_URL ?>assets/media/project/thumb/<?= dash_e(rawurlencode($p_thumb_first)) ?>" alt="" loading="lazy" onerror="this.remove()">
+																			<?php endif; ?>
+																			<i class="fa-solid fa-building"></i>
+																		</span>
+																		<div class="dre-list-main">
+																			<strong><?= dash_e($project['proj_name']) ?></strong>
+																			<span><i class="bi bi-geo-alt"></i> <?= dash_e(trim((string) $project['proj_location']) ?: 'No location') ?></span>
+																		</div>
+																		<div class="dre-list-side">
+																			<?php if ($project['type_name'] !== ''): ?><span class="dre-pill"><?= dash_e($project['type_name']) ?></span><?php endif; ?>
+																			<?php if (($project['is_active'] ?? '1') !== '1'): ?><span class="dre-pill dre-pill-bad">Hidden</span><?php endif; ?>
+																			<small><?= dash_e(dash_ago($project['proj_posted_on'])) ?></small>
+																		</div>
+																	</a>
+																</li>
+															<?php endforeach; ?>
+														</ul>
+													<?php endif; ?>
+												</div>
+											<?php endforeach; ?>
 										</div>
 									</div>
 									<div class="col-xl-5 dre-col">
 										<div class="dre-glass">
 											<div class="dre-h">
-												<h3>Listing data to complete<small>Share of live listings that have each detail</small></h3>
+												<h3>Listing data to complete<small>Click a bar to open those listings</small></h3>
 												<a href="<?= BASE_URL ?>manage-project.php">Fix <i class="fa-solid fa-arrow-right"></i></a>
 											</div>
 											<?php foreach ($quality as $item):
 												$percent = dash_percent($item[1], $item[2]);
 												$tone = $percent >= 70 ? 'dre-good' : ($percent >= 40 ? 'dre-warn' : 'dre-bad'); ?>
-												<div class="dre-meter">
+												<a href="<?= BASE_URL . $item[3] ?>" class="dre-meter dre-meter-link">
 													<div class="dre-meter-top"><span><?= dash_e($item[0]) ?></span><span><?= $percent ?>% &middot; <?= number_format($item[2] - $item[1]) ?> missing</span></div>
 													<div class="dre-track"><i class="<?= $tone ?>" style="width: <?= $percent ?>%"></i></div>
-												</div>
+												</a>
 											<?php endforeach; ?>
 											<?php if (!$quality): ?>
 												<div class="dre-empty">Run ai/cron/build_proj_facts.php to see this.</div>
 											<?php endif; ?>
-											<div class="dre-kpi-note" style="margin-top: 14px;">
-												<?= number_format($missing_image) ?> without a thumbnail image &middot; <?= number_format($missing_meta) ?> without a meta description
+											<div class="dre-dash-missing-links">
+												<a href="<?= BASE_URL ?>manage-project.php?missing=image"><i class="bi bi-image"></i> <?= number_format($missing_image) ?> without thumbnail</a>
+												<a href="<?= BASE_URL ?>manage-project.php?missing=meta"><i class="bi bi-search"></i> <?= number_format($missing_meta) ?> without meta description</a>
 											</div>
 										</div>
 									</div>
@@ -427,7 +510,10 @@ if (empty($_SESSION['email_id'])) {
 											<div class="dre-mini">
 												<?php foreach ($content_tiles as $tile): ?>
 													<a href="<?= BASE_URL . $tile[3] ?>">
-														<i class="<?= $tile[2] ?>"></i>
+														<div class="dre-mini-top">
+															<span class="dre-mini-ico"><i class="<?= $tile[2] ?>"></i></span>
+															<i class="bi bi-arrow-up-right dre-mini-arrow"></i>
+														</div>
 														<strong><?= number_format((int) $tile[1]) ?></strong>
 														<span><?= dash_e($tile[0]) ?></span>
 													</a>
@@ -475,37 +561,49 @@ if (empty($_SESSION['email_id'])) {
 										</div>
 									</div>
 									<div class="col-xl-4 col-md-6 dre-col">
-										<div class="dre-glass">
-											<div class="dre-h">
-												<h3>Admin sign-ins<small><?= number_format($failed_logins_7) ?> failed in the last 7 days</small></h3>
-												<a href="<?= BASE_URL ?>manage-login-logs.php">Log <i class="fa-solid fa-arrow-right"></i></a>
+										<div class="dre-glass" id="dreSigninsCard">
+											<div class="dre-h dre-h-wrap">
+												<h3>Admin sign-ins<small><?= number_format($failed_logins_7) ?> failed in 7 days</small></h3>
+												<div class="dre-seg" role="tablist" aria-label="Filter sign-ins">
+													<button type="button" class="is-on" data-filter="all">All</button>
+													<button type="button" data-filter="failed">Failed</button>
+												</div>
 											</div>
 											<?php if (!$recent_logins): ?>
 												<div class="dre-empty">No sign-ins recorded.</div>
 											<?php else: ?>
 												<ul class="dre-list">
-													<?php foreach ($recent_logins as $login): ?>
-														<li>
-															<span class="dre-avatar"><i class="fa-solid fa-<?= $login['login_status'] === 'SUCCESS' ? 'right-to-bracket' : 'triangle-exclamation' ?>"></i></span>
+													<?php foreach ($recent_logins as $login):
+														$is_ok = strtoupper((string) $login['login_status']) === 'SUCCESS';
+													?>
+														<li data-status="<?= $is_ok ? 'ok' : 'failed' ?>">
+															<span class="dre-avatar <?= $is_ok ? 'is-good' : 'is-bad' ?>"><i class="fa-solid fa-<?= $is_ok ? 'right-to-bracket' : 'triangle-exclamation' ?>"></i></span>
 															<div class="dre-list-main">
 																<strong><?= dash_e($login['user_email']) ?></strong>
 																<span><?= dash_e($login['user_ip']) ?></span>
 															</div>
 															<div class="dre-list-side">
-																<span class="dre-pill <?= $login['login_status'] === 'SUCCESS' ? 'dre-pill-good' : 'dre-pill-bad' ?>"><?= $login['login_status'] === 'SUCCESS' ? 'Signed in' : 'Failed' ?></span><br>
+																<span class="dre-pill <?= $is_ok ? 'dre-pill-good' : 'dre-pill-bad' ?>"><?= $is_ok ? 'Signed in' : 'Failed' ?></span><br>
 																<?= dash_e(dash_ago($login['login_time'])) ?>
 															</div>
 														</li>
 													<?php endforeach; ?>
 												</ul>
+												<div class="dre-card-foot">
+													<a href="<?= BASE_URL ?>manage-login-logs.php">View full sign-in log <i class="fa-solid fa-arrow-right"></i></a>
+												</div>
 											<?php endif; ?>
 										</div>
 									</div>
 									<div class="col-xl-4 dre-col">
-										<div class="dre-glass">
-											<div class="dre-h">
-												<h3>Latest changes<small>Who changed what in the admin</small></h3>
-												<a href="<?= BASE_URL ?>manage-loggs.php">Log <i class="fa-solid fa-arrow-right"></i></a>
+										<div class="dre-glass" id="dreChangesCard">
+											<div class="dre-h dre-h-wrap">
+												<h3>Latest changes<small>Recent admin activity</small></h3>
+												<div class="dre-seg" role="tablist" aria-label="Filter changes">
+													<button type="button" class="is-on" data-filter="all">All</button>
+													<button type="button" data-filter="tbl_proj">Projects</button>
+													<button type="button" data-filter="tbl_developer">Devs</button>
+												</div>
 											</div>
 											<?php if (!$recent_changes): ?>
 												<div class="dre-empty">No changes recorded.</div>
@@ -515,7 +613,7 @@ if (empty($_SESSION['email_id'])) {
 														$action = strtoupper((string) $change['action_type']);
 														$verb = $action === 'INSERT' ? 'Added' : ($action === 'DELETE' ? 'Deleted' : 'Updated');
 														$thing = $table_labels[$change['table_name']] ?? ucfirst(str_replace('_', ' ', preg_replace('/^tbl_/', '', (string) $change['table_name']))); ?>
-														<li>
+														<li data-table="<?= dash_e($change['table_name']) ?>">
 															<span class="dre-avatar"><i class="fa-solid fa-<?= $action === 'INSERT' ? 'plus' : ($action === 'DELETE' ? 'trash' : 'pen') ?>"></i></span>
 															<div class="dre-list-main">
 																<strong><?= dash_e($verb . ' ' . strtolower($thing)) ?></strong>
@@ -525,12 +623,102 @@ if (empty($_SESSION['email_id'])) {
 														</li>
 													<?php endforeach; ?>
 												</ul>
+												<div class="dre-card-foot">
+													<a href="<?= BASE_URL ?>manage-loggs.php">View activity log <i class="fa-solid fa-arrow-right"></i></a>
+												</div>
 											<?php endif; ?>
 										</div>
 									</div>
 								</div>
 
 							</div>
+							<script>
+							(function () {
+								// Interactive monthly chart filter (All / Projects / Buy / Rent)
+								var seriesData = <?= json_encode($months_by_series) ?>;
+								var chartCard = document.getElementById('dreChartCard');
+								var barsWrap = document.getElementById('dreMonthBars');
+								var chartSub = document.getElementById('dreChartSub');
+								if (chartCard && barsWrap) {
+									chartCard.querySelectorAll('.dre-seg button').forEach(function (btn) {
+										btn.addEventListener('click', function () {
+											var key = btn.getAttribute('data-series');
+											var rows = seriesData[key] || [];
+											if (!rows.length) return;
+											chartCard.querySelectorAll('.dre-seg button').forEach(function (b) { b.classList.toggle('is-on', b === btn); });
+											var maxVal = 1, totalVal = 0;
+											rows.forEach(function (r) {
+												if (r.count > maxVal) maxVal = r.count;
+												totalVal += r.count;
+											});
+											if (chartSub) {
+												chartSub.textContent = 'Last 12 months · ' + totalVal.toLocaleString() + ' live listings';
+											}
+											var barEls = barsWrap.querySelectorAll('.dre-bar');
+											rows.forEach(function (r, idx) {
+												var el = barEls[idx];
+												if (!el) return;
+												el.title = r.title + ': ' + r.count.toLocaleString() + ' listings';
+												var num = el.querySelector('.dre-bar-num');
+												var tip = el.querySelector('.dre-bar-tip b');
+												var fill = el.querySelector('.dre-bar-fill');
+												if (num) num.textContent = r.count > 0 ? r.count.toLocaleString() : '';
+												if (tip) tip.textContent = r.count.toLocaleString();
+												if (fill) fill.style.height = (Math.round(r.count * 1000 / maxVal) / 10) + '%';
+											});
+										});
+									});
+								}
+
+								// Listings spotlight tabs (Live / Drafts / GenieMap)
+								var listCard = document.getElementById('dreListingsCard');
+								if (listCard) {
+									listCard.querySelectorAll('.dre-seg button').forEach(function (btn) {
+										btn.addEventListener('click', function () {
+											var tab = btn.getAttribute('data-tab');
+											listCard.querySelectorAll('.dre-seg button').forEach(function (b) { b.classList.toggle('is-on', b === btn); });
+											listCard.querySelectorAll('.dre-tab-pane').forEach(function (pane) {
+												pane.classList.toggle('is-hidden', pane.getAttribute('data-pane') !== tab);
+											});
+										});
+									});
+								}
+
+								// Admin sign-ins & Latest changes quick filters
+								function wireFilterCard(cardId, attr) {
+									var card = document.getElementById(cardId);
+									if (!card) return;
+									var buttons = card.querySelectorAll('.dre-seg button');
+									var rows = card.querySelectorAll('.dre-list > li');
+									buttons.forEach(function (btn) {
+										btn.addEventListener('click', function () {
+											var val = btn.getAttribute('data-filter');
+											buttons.forEach(function (b) { b.classList.toggle('is-on', b === btn); });
+											var shown = 0;
+											rows.forEach(function (li) {
+												var match = val === 'all' || li.getAttribute(attr) === val;
+												li.style.display = match ? '' : 'none';
+												if (match) shown++;
+											});
+											var emptyEl = card.querySelector('.dre-filter-empty');
+											if (!shown && rows.length) {
+												if (!emptyEl) {
+													emptyEl = document.createElement('div');
+													emptyEl.className = 'dre-empty dre-filter-empty';
+													emptyEl.textContent = 'No matching entries.';
+													card.querySelector('.dre-list').after(emptyEl);
+												}
+												emptyEl.style.display = '';
+											} else if (emptyEl) {
+												emptyEl.style.display = 'none';
+											}
+										});
+									});
+								}
+								wireFilterCard('dreSigninsCard', 'data-status');
+								wireFilterCard('dreChangesCard', 'data-table');
+							})();
+							</script>
 							<!--end::Dashboard-->
 						</div>
 						<!--end::Container-->

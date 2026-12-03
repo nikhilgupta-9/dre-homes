@@ -506,6 +506,7 @@ window.dreAiHistory = <?= json_encode(array_values($_SESSION['ai_help_chat'] ?? 
 </script>
 <!--end::Ask AI help widget-->
 
+<?php include(__DIR__ . '/topbar-enhance.php'); ?>
 </body>
 <!--end::Body-->
 </html>

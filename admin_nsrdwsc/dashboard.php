@@ -265,7 +265,7 @@ if (empty($_SESSION['email_id'])) {
 							$greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
 							$table_labels = ['tbl_proj' => 'Project', 'tbl_blog' => 'Blog', 'tbl_news' => 'News', 'tbl_community' => 'Community', 'tbl_developer' => 'Developer', 'tbl_team' => 'Team member', 'tbl_login' => 'User'];
 							?>
-							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=4" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=5" rel="stylesheet" type="text/css" />
 
 							<div class="dre-dash dre-home">
 

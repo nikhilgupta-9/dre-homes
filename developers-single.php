@@ -1,4 +1,4 @@
-    <?php
+<?php
     require_once('db/config.php');
 
     // Slug resolution
@@ -25,19 +25,22 @@
 
     $dev = $data['dev'];
     $meta_tags = $data['meta_tags'];
-    $is_sharafi_cwv_page = strtolower($slug) === 'sharafi-development';
+    $is_sharafi_cwv_page = true;
 
     $page = [
       'active' => 'developers',
       'css' => ['assets/css/suggest.css', 'assets/css/pages/developers-single.css'],
+      'css_bundle' => 'assets/css/pages/developers-single.bundle.min.css',
       'js' => ['assets/js/suggest.js'],
-      'font_awesome' => !$is_sharafi_cwv_page,
-      'jquery' => !$is_sharafi_cwv_page,
-      'defer_css' => $is_sharafi_cwv_page,
-      'lazy_intl_tel_input' => $is_sharafi_cwv_page,
-      'gtm_after_interaction' => $is_sharafi_cwv_page,
-      'gtm_interaction_fallback' => $is_sharafi_cwv_page,
-      'preload_image' => $is_sharafi_cwv_page ? $data['hero_bg'] : '',
+      'site_js' => 'assets/js/pages/developers-single.min.js',
+      'custom_js' => false,
+      'font_awesome' => false,
+      'jquery' => false,
+      'defer_css' => true,
+      'lazy_intl_tel_input' => true,
+      'gtm_after_interaction' => true,
+      'gtm_interaction_fallback' => true,
+      'preload_image' => $data['hero_bg'],
     ];
 
     // Title heading formatting with gold accent

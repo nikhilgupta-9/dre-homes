@@ -200,6 +200,15 @@ if (document.getElementById("heroVideo")) {
   hv.addEventListener("pause", syncVc);
   hv.addEventListener("error", () => setHeroBg("image"), true);
   let userPaused = false;
+  const mobileMq = matchMedia("(max-width: 768px)");
+  let videoTimer = null;
+  function viewportHeroConfig() {
+    const isMobile = mobileMq.matches;
+    const mode = (isMobile ? hv.dataset.mobileMode : hv.dataset.desktopMode) || "video";
+    const src = (isMobile ? hv.dataset.mobileSrc : hv.dataset.desktopSrc) || hv.dataset.src || "";
+    const poster = (isMobile ? hv.dataset.mobilePoster : hv.dataset.desktopPoster) || hv.poster || "";
+    return { mode: mode === "video" && src ? "video" : "image", src, poster };
+  }
   vc.onclick = () => {
     if (hv.paused) {
       userPaused = false;
@@ -209,23 +218,33 @@ if (document.getElementById("heroVideo")) {
       hv.pause();
     }
   };
-  function setHeroBg(m) {
+  function setHeroBg(m, srcOverride, posterOverride) {
     hero.dataset.bg = m;
     document.querySelectorAll("#heroSeg button").forEach((b) => b.classList.toggle("on", b.dataset.bg === m));
     if (m === "video") {
       if (!reduce && hv) {
+        if (posterOverride) hv.poster = posterOverride;
+        const targetSrc = srcOverride || hv.dataset.src || "";
         const startVideo = () => {
-          if (!hv.src && hv.dataset.src) hv.src = hv.dataset.src;
+          if (!targetSrc) return;
+          if (hv.getAttribute("src") !== targetSrc) {
+            hv.classList.remove("ready");
+            hv.src = targetSrc;
+          }
           hv.preload = "auto";
           if (!userPaused) hv.play().catch(() => {});
         };
+        clearTimeout(videoTimer);
         if (document.readyState === "complete") {
-          setTimeout(startVideo, 1000);
+          videoTimer = setTimeout(startVideo, 1000);
         } else {
-          window.addEventListener("load", () => setTimeout(startVideo, 1000), { once: true });
+          window.addEventListener("load", () => { videoTimer = setTimeout(startVideo, 1000); }, { once: true });
         }
       }
-    } else if (hv) hv.pause();
+    } else if (hv) {
+      clearTimeout(videoTimer);
+      hv.pause();
+    }
     syncVc();
     try {
       localStorage.setItem("dre-hero", m);
@@ -233,10 +252,21 @@ if (document.getElementById("heroVideo")) {
   }
   (document.getElementById("heroSeg") || {}).onclick = (e) => {
     const b = e.target.closest("button");
-    if (b) setHeroBg(b.dataset.bg);
+    if (b) {
+      const cfg = viewportHeroConfig();
+      setHeroBg(b.dataset.bg, cfg.src, cfg.poster);
+    }
   };
-  let hb = "video";
-  setHeroBg(hb);
+  const applyViewportHero = () => {
+    const cfg = viewportHeroConfig();
+    setHeroBg(cfg.mode, cfg.src, cfg.poster);
+  };
+  applyViewportHero();
+  if (mobileMq.addEventListener) {
+    mobileMq.addEventListener("change", applyViewportHero);
+  } else if (mobileMq.addListener) {
+    mobileMq.addListener(applyViewportHero);
+  }
   new IntersectionObserver(([e]) => {
     if (hero.dataset.bg !== "video" || reduce || userPaused || !hv) return;
     if (e.isIntersecting && hv.src) hv.play().catch(() => {});
@@ -552,36 +582,50 @@ new MutationObserver((ms) =>
 (function () {
   const SKIP = /^(SCRIPT|STYLE|SELECT|OPTION|TEXTAREA|INPUT|TITLE|NOSCRIPT|IFRAME|svg)$/i;
   const RE = /\bAED\b\s?/;
+  let swapping = false;
   function swap(root) {
-    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode: (n) => {
-        for (let p = n.parentNode; p && p !== document.body; p = p.parentNode) {
-          if (p.nodeType === 1 && (SKIP.test(p.tagName) || p.classList.contains("aed")))
-            return NodeFilter.FILTER_REJECT;
-        }
-        return RE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
-      },
-    });
-    const nodes = [];
-    while (w.nextNode()) nodes.push(w.currentNode);
-    nodes.forEach((n) => {
-      const parts = n.nodeValue.split(/\bAED\b\s?/);
-      const frag = document.createDocumentFragment();
-      parts.forEach((t, i) => {
-        if (i) {
-          const s = document.createElement("span");
-          s.className = "aed";
-          s.setAttribute("role", "img");
-          s.setAttribute("aria-label", "AED");
-          frag.appendChild(s);
-        }
-        if (t) frag.appendChild(document.createTextNode(t));
+    if (!root || swapping) return;
+    swapping = true;
+    try {
+      const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+        acceptNode: (n) => {
+          for (let p = n.parentNode; p && p !== document.body; p = p.parentNode) {
+            if (p.nodeType === 1 && (SKIP.test(p.tagName) || p.classList.contains("aed")))
+              return NodeFilter.FILTER_REJECT;
+          }
+          return RE.test(n.nodeValue) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        },
       });
-      n.parentNode.replaceChild(frag, n);
-    });
+      const nodes = [];
+      while (w.nextNode()) nodes.push(w.currentNode);
+      nodes.forEach((n) => {
+        const parts = n.nodeValue.split(/\bAED\b\s?/);
+        const frag = document.createDocumentFragment();
+        parts.forEach((t, i) => {
+          if (i) {
+            const s = document.createElement("span");
+            s.className = "aed";
+            s.setAttribute("role", "img");
+            s.setAttribute("aria-label", "AED");
+            frag.appendChild(s);
+          }
+          if (t) frag.appendChild(document.createTextNode(t));
+        });
+        n.parentNode.replaceChild(frag, n);
+      });
+    } finally {
+      swapping = false;
+    }
   }
-  swap(document.body);
+  const heroEl = document.getElementById("hero");
+  if (heroEl) swap(heroEl);
+  if ("requestAnimationFrame" in window) {
+    requestAnimationFrame(() => swap(document.body));
+  } else {
+    swap(document.body);
+  }
   new MutationObserver((ms) => {
+    if (swapping) return;
     for (const m of ms)
       for (const n of m.addedNodes) {
         if (n.nodeType === 1) swap(n);
@@ -690,7 +734,7 @@ new MutationObserver((ms) =>
     el.classList.add("sk-ld");
     const done = () => {
       el.classList.remove("sk-ld");
-      if (el.naturalWidth && getComputedStyle(el).animationName === "none") el.classList.add("sk-in");
+      if (el.naturalWidth) el.classList.add("sk-in");
     };
     el.addEventListener("load", done, { once: true });
     el.addEventListener("error", () => el.classList.remove("sk-ld"), { once: true });
@@ -734,7 +778,11 @@ new MutationObserver((ms) =>
       root.querySelectorAll('[style*="background-image"]').forEach(bg);
     }
   }
-  scan(document.body);
+  if ("requestAnimationFrame" in window) {
+    requestAnimationFrame(() => scan(document.body));
+  } else {
+    scan(document.body);
+  }
   new MutationObserver((ms) => {
     for (const m of ms) {
       if (m.type === "attributes") {

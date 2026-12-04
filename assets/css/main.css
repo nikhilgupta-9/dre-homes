@@ -147,6 +147,17 @@ legend {
 html {
   scroll-behavior: smooth;
 }
+#areas,
+#paths,
+#visa,
+#about,
+#vision,
+#developers,
+#instagram,
+footer {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 650px;
+}
 body {
   font-family: var(--font);
   background: var(--bg);
@@ -759,6 +770,13 @@ body.menu-open .dock {
   overflow: hidden;
   background: var(--bg);
 }
+.hero-bg picture {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
 .hero-bg .hm {
   position: absolute;
   inset: 0;
@@ -970,7 +988,8 @@ body.menu-open .dock {
   align-items: end;
   gap: 10px;
 }
-.feature h3 {
+.feature h3,
+.feature .h3n {
   font-size: 34px;
   line-height: 1;
 }
@@ -1619,7 +1638,8 @@ body .iti__country-list .iti__divider {
   padding: 38px;
   border-radius: 28px;
 }
-.calc h4 {
+.calc h4,
+.calc .h4n {
   font-weight: 300;
   font-size: 28px;
 }

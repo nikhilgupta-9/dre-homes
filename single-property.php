@@ -26,9 +26,8 @@ if (!$property) {
     header('Location: ' . BASE_URL . 'ready-to-move-in/' . rawurlencode($slug), true, 301);
     exit;
   }
-  // Unknown or unpublished project: back to the list (same as the old site)
-  header('Location: ' . BASE_URL . 'offplan-properties', true, 302);
-  exit;
+  // Unknown or unpublished project: back to the list (never cache temporary redirects)
+  property_redirect_nocache(BASE_URL . 'offplan-properties', 302);
 }
 
 // SEO: the project's own meta fields (Admin > Projects > SEO); the header falls back to the thumbnail as og:image
@@ -37,7 +36,7 @@ $page = [
   'active' => 'properties',
   'title' => $property['name'] . ' | DRE Homes',
   'description' => $property['overview'][0] ?? '',
-  'css' => ['assets/css/pages/property-palace-residences-hillside.css'],
+  'css' => ['assets/css/pages/property-palace-residences-hillside.css?v=2'],
 ];
 
 include('common/header.php');

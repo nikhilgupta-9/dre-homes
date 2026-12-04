@@ -240,9 +240,19 @@ $legal_line = "Registered in Dubai, UAE · License No. $license · RERA office $
     <?php if (empty($page['lazy_intl_tel_input'])): ?>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/js/intlTelInput.min.js" defer></script>
     <?php endif; ?>
-    <script src="<?= asset_url('assets/js/main.js') ?>?v=<?= !empty($page['lazy_intl_tel_input']) ? '4' : '3' ?>" defer></script>
-    <script src="<?= asset_url('assets/js/site.js') ?>?v=4" defer></script>
+    <script src="<?= asset_url('assets/js/main.js') ?>?v=<?= !empty($page['lazy_intl_tel_input']) ? '7' : '6' ?>" defer></script>
+    <?php
+    $site_js_path = !empty($page['site_js']) && is_file(dirname(__DIR__) . '/' . ltrim((string) $page['site_js'], '/'))
+      ? (string) $page['site_js']
+      : 'assets/js/site.js';
+    $site_js_ver = $site_js_path === 'assets/js/site.js'
+      ? '?v=4'
+      : '?v=' . (@filemtime(dirname(__DIR__) . '/' . ltrim($site_js_path, '/')) ?: '1');
+    ?>
+    <script src="<?= asset_url($site_js_path) . $site_js_ver ?>" defer></script>
+    <?php if (!isset($page['custom_js']) || $page['custom_js']): ?>
     <script src="<?= asset_url('assets/js/custom.js') ?>?v=9" defer></script>
+    <?php endif; ?>
 <?php foreach ($page['js'] ?? [] as $js) { ?>
     <script src="<?= e(asset_url($js)) ?><?= $js === 'assets/js/suggest.js' ? '?v=4' : '' ?>" defer></script>
 <?php } ?>

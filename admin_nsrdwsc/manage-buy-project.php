@@ -375,9 +375,9 @@ if ($push_message === 'push_success') {
 						<div class="container">
 
 							<!--begin::Projects-->
-							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=1" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=2" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-leads.css?v=1" rel="stylesheet" type="text/css" />
-							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=1" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=2" rel="stylesheet" type="text/css" />
 
 							<div class="dre-dash dre-leads dre-projects">
 

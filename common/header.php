@@ -204,8 +204,11 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
 <?= empty($is_404_page) ? generateProjectDetailSchema($home_meta, $header_details, $footer_info, $breadcrumbs, $proj_detail ?? '', $images, $category_slug ?? '', $slug, $meta_tags ?: '') : '' ?>
 
     <!-- LCP Hero Image Preload -->
-    <?php if (!empty($page['preload_image'])): ?>
-    <link rel="preload" as="image" href="<?= e($page['preload_image']) ?>" <?= !empty($page['preload_image_mobile']) ? 'imagesrcset="' . e($page['preload_image_mobile']) . ' 768w, ' . e($page['preload_image']) . ' 1600w" imagesizes="100vw"' : '' ?> fetchpriority="high" />
+    <?php if (!empty($page['preload_image']) && !empty($page['preload_image_mobile']) && $page['preload_image_mobile'] !== $page['preload_image']): ?>
+    <link rel="preload" as="image" href="<?= e($page['preload_image_mobile']) ?>" media="(max-width: 768px)" fetchpriority="high" />
+    <link rel="preload" as="image" href="<?= e($page['preload_image']) ?>" media="(min-width: 769px)" fetchpriority="high" />
+    <?php elseif (!empty($page['preload_image'])): ?>
+    <link rel="preload" as="image" href="<?= e($page['preload_image']) ?>" fetchpriority="high" />
     <?php endif; ?>
 
     <!-- Fonts & Icons -->
@@ -237,21 +240,50 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
     </script>
 
     <!-- Stylesheets -->
-    <?php if (!empty($page['defer_css'])): ?>
+    <?php
+    $resolve_css = function ($path) {
+        if (substr($path, -8) !== '.min.css' && substr($path, -4) === '.css' && strpos($path, '?') === false) {
+            $min_path = substr($path, 0, -4) . '.min.css';
+            if (is_file(dirname(__DIR__) . '/' . $min_path)) {
+                return $min_path;
+            }
+        }
+        return $path;
+    };
+    $main_css_path = $resolve_css('assets/css/main.css');
+    $defer_style = !empty($page['defer_css']);
+    $bs_abs = dirname(__DIR__) . '/assets/css/bootstrap.min.css';
+    $bs_mtime = is_file($bs_abs) ? @filemtime($bs_abs) : false;
+    $bs_head = $bs_mtime ? @file_get_contents($bs_abs) : '';
+    $bs_has_main = $bs_head !== '' && strpos($bs_head, '/*main.css*/') !== false;
+    $bs_has_suggest = $bs_head !== '' && strpos($bs_head, '/*suggestion*/') !== false;
+    $bs_ver = $bs_mtime ? '?v=' . $bs_mtime : '';
+    ?>
+    <?php if (!empty($page['critical_css'])): ?>
+    <style><?= $page['critical_css'] ?></style>
+    <?php elseif ($defer_style): ?>
     <style>
+      :root{--bg:#5f574c;--bg-rgb:95,87,76;--fg-rgb:248,246,242;--tint-rgb:255,255,255;--text:rgb(var(--fg-rgb));--stroke:rgba(var(--tint-rgb),.22);--acc:#E8C9A8;--dev-filter:brightness(0) invert(1)}
       *,*::before,*::after{box-sizing:border-box}
       html{scroll-behavior:smooth}
       body{margin:0;min-height:100vh;background:#14110e;color:#f5f0e9;font-family:Arial,Helvetica,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
       a{color:inherit;text-decoration:none}
+      .glass{background:linear-gradient(145deg,rgba(var(--tint-rgb),.16),rgba(var(--tint-rgb),.04)),rgba(var(--bg-rgb),.22);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%);border:1px solid var(--stroke);border-radius:26px}
       nav{position:fixed;top:18px;left:0;right:0;z-index:50}
       nav>.wrap,.ph-hero>.wrap{width:100%;max-width:1280px;margin:0 auto;padding:0 28px}
       .nav-in{height:68px;padding:0 14px 0 26px;border:1px solid rgba(255,255,255,.14);border-radius:999px;background:rgba(22,19,17,.78);display:flex;align-items:center;justify-content:space-between}
       .brand{display:flex;align-items:center;gap:14px}
       .brand .sep{width:1px;height:28px;background:rgba(255,255,255,.2)}
       .logo{display:flex;align-items:center}
-      .site-logo{display:block;width:auto;height:54px}
-      .gptw{position:relative;display:block;flex:none;width:50px;height:62px}
-      .gptw-badge,.gptw-badge img{display:block;width:100%;height:100%}
+      .site-logo{display:block;width:auto;height:54px;filter:var(--dev-filter)}.logo .site-logo{margin:0 -6px}
+      .gptw{position:relative;display:block;flex:none;width:50px;height:62px;margin:-20px 0 -30px;z-index:2}
+      .gptw-badge,.gptw-badge img{display:block;width:100%;height:100%;border-radius:6px;object-fit:cover;object-position:top}
+      .menu{display:flex;gap:2px;list-style:none;margin:0;padding:0;font-size:13.5px;font-weight:500}.menu>li{position:relative}
+      .mi{display:flex;align-items:center;gap:5px;padding:9px 13px;border-radius:999px;color:#fff;background:none;border:0;font:inherit;cursor:pointer}.mi.on{background:rgba(var(--tint-rgb),.12)}.chev{width:12px;height:12px}
+      .nav-r{display:flex;gap:10px;align-items:center}
+      .nav-wish{position:relative;display:flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:1px solid var(--stroke);background:rgba(var(--tint-rgb),.08);flex-shrink:0}.nav-wish svg{width:17px;height:17px}
+      .currency-wrap{position:relative}.cur{background:transparent;border:1px solid var(--stroke);border-radius:999px;padding:9px 12px;color:var(--text);font:600 12px inherit}.currency-wrap .cur{appearance:none;-webkit-appearance:none;width:88px;height:100%;padding:10px 18px 10px 12px;border:1px solid rgba(255,255,255,.172);border-radius:40px;font-size:13px}
+      .burger{display:none;width:46px;height:46px;border-radius:50%;border:1px solid var(--stroke);background:rgba(var(--tint-rgb),.08);flex-direction:column;align-items:center;justify-content:center;gap:4px}.burger span{width:18px;height:1.6px;background:var(--text);border-radius:2px}
       .ph-hero{position:relative;display:flex;align-items:flex-end;min-height:84vh;padding:170px 0 70px;overflow:hidden}
       .ph-bg{position:absolute;inset:0;z-index:0;overflow:hidden;transform:scale(1.06)}
       .ph-bg img{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;object-position:center 35%}
@@ -271,25 +303,59 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
       .btn{display:inline-flex;align-items:center;gap:12px;padding:10px 18px;border:1px solid transparent;border-radius:999px;font-size:12.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase}
       .btn-gold{background:#c5a77f;color:#17130f}
       .btn-glass{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.08)}
-      @media(max-width:768px){nav{top:10px}.nav-in{height:60px;padding:0 14px}.site-logo{height:44px}.dp-head{grid-template-columns:1fr;gap:20px;align-items:start}.dp-logo{width:120px;height:120px;padding:18px}.dp-hero{min-height:0;padding:125px 0 46px}.dp-hero h1{font-size:clamp(42px,12vw,68px)}nav>.wrap,.ph-hero>.wrap{padding-right:18px;padding-left:18px}.crumbs{font-size:11px;gap:7px}}
+      [hidden]{display:none!important}.dd,.mmenu,.gptw-pop{display:none}.dv-hero{min-height:74vh;padding-bottom:50px}.ai-panel{position:fixed;right:96px;top:50%;width:390px;opacity:0;pointer-events:none;transform:translate(20px,-50%) scale(.98)}.dock{position:fixed;right:18px;top:50%;transform:translateY(-50%);z-index:110;display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:999px}.dk{position:relative;width:52px;height:52px;border-radius:50%;border:1px solid var(--stroke);background:rgba(var(--tint-rgb),.1);display:grid;place-items:center;color:var(--text)}.dk svg{width:22px;height:22px}.dk.ai{background:linear-gradient(135deg,#DCC5A9,#E8C9A8);color:#fff;border-color:transparent}.dk .dot{position:absolute;top:6px;right:6px;width:10px;height:10px;border-radius:50%;background:#2ecc71;border:2px solid var(--bg)}.dk .tip{display:none}.dk.mode .i-sun{position:absolute;opacity:0}
+      @media(max-width:1360px){.nav-cta{display:none}}
+      @media(max-width:1080px){.menu{display:none}.burger{display:flex}}
+      @media(max-width:980px){.gptw{width:40px;height:50px;margin:-14px 0 -22px}}
+      @media(max-width:768px){nav{top:10px}.nav-in{height:60px;padding:0 14px}.site-logo{height:44px}.currency-wrap .cur{width:73px}.dp-head{grid-template-columns:1fr;gap:20px;align-items:start}.dp-logo{width:120px;height:120px;padding:18px}.dp-hero{min-height:0;padding:125px 0 46px}.dp-hero h1{font-size:clamp(42px,12vw,68px)}nav>.wrap,.ph-hero>.wrap{padding-right:18px;padding-left:18px}.crumbs{font-size:11px;gap:7px}}
+      @media(max-width:640px){.cur,.brand .sep{display:none}.brand{gap:10px}.nav-in .btn{padding:11px 16px;font-size:11px}.dock{top:auto;bottom:16px;right:16px;flex-direction:row;padding:6px}.dk{width:46px;height:46px}.ai-panel{right:10px;left:10px;width:auto;top:auto;bottom:84px;transform:translateY(20px)}}
     </style>
     <?php endif; ?>
-    <?php if (!empty($page['defer_css'])): ?>
-    <link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') ?>" media="print" onload="this.media='all';this.onload=null" />
-    <noscript><link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') ?>" /></noscript>
-    <link rel="stylesheet" href="<?= asset_url('assets/css/main.css') ?>?v=6" media="print" onload="this.media='all';this.onload=null" />
-    <noscript><link rel="stylesheet" href="<?= asset_url('assets/css/main.css') ?>?v=6" /></noscript>
+    <?php
+    $custom_css_bundle = trim((string) ($page['css_bundle'] ?? ''));
+    $custom_css_bundle_abs = $custom_css_bundle !== '' ? dirname(__DIR__) . '/' . ltrim($custom_css_bundle, '/') : '';
+    if ($custom_css_bundle !== '' && is_file($custom_css_bundle_abs)):
+        $bundle_ver = '?v=' . (@filemtime($custom_css_bundle_abs) ?: '1');
+        $bundle_href = htmlspecialchars(asset_url($custom_css_bundle) . $bundle_ver);
+    ?>
+    <?php if ($defer_style): ?>
+    <link rel="stylesheet" href="<?= $bundle_href ?>" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= $bundle_href ?>" /></noscript>
     <?php else: ?>
-    <link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') ?>" />
-    <link rel="stylesheet" href="<?= asset_url('assets/css/main.css') ?>?v=6" />
+    <link rel="stylesheet" href="<?= $bundle_href ?>" />
+    <?php endif; ?>
+    <!-- intl-tel-input styles: same non-blocking load as Font Awesome above. -->
+    <?php if (empty($page['lazy_intl_tel_input'])): ?>
+    <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/css/intlTelInput.css" onload="this.onload=null;this.rel='stylesheet'" />
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/css/intlTelInput.css" /></noscript>
+    <?php endif; ?>
+    <?php else: ?>
+    <?php if ($defer_style): ?>
+    <link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') . $bs_ver ?>" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') . $bs_ver ?>" /></noscript>
+    <?php if (!$bs_has_main): ?>
+    <link rel="stylesheet" href="<?= asset_url($main_css_path) ?>?v=8" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= asset_url($main_css_path) ?>?v=8" /></noscript>
+    <?php endif; ?>
+    <?php else: ?>
+    <link rel="stylesheet" href="<?= asset_url('assets/css/bootstrap.min.css') . $bs_ver ?>" />
+    <?php if (!$bs_has_main): ?>
+    <link rel="stylesheet" href="<?= asset_url($main_css_path) ?>?v=8" />
+    <?php endif; ?>
     <?php endif; ?>
     <?php foreach ($page['css'] as $css): ?>
-    <?php $page_css_version = !empty($page['defer_css']) && $css === 'assets/css/pages/developers-single.css' ? '?v=4' : ''; ?>
-    <?php if (!empty($page['defer_css'])): ?>
-    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url($css) . $page_css_version) ?>" media="print" onload="this.media='all';this.onload=null" />
-    <noscript><link rel="stylesheet" href="<?= htmlspecialchars(asset_url($css) . $page_css_version) ?>" /></noscript>
+    <?php
+    if ($bs_has_suggest && ($css === 'assets/css/suggest.css' || $css === 'assets/css/suggest.min.css')) {
+        continue;
+    }
+    $resolved_page_css = $resolve_css($css);
+    $page_css_version = $defer_style && $css === 'assets/css/pages/developers-single.css' ? '?v=4' : ($css === 'assets/css/pages/developers.css' ? '?v=2' : ($resolved_page_css === 'assets/css/suggest.min.css' ? '?v=2' : ''));
+    ?>
+    <?php if ($defer_style): ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url($resolved_page_css) . $page_css_version) ?>" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= htmlspecialchars(asset_url($resolved_page_css) . $page_css_version) ?>" /></noscript>
     <?php else: ?>
-    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url($css)) ?>" />
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url($resolved_page_css) . $page_css_version) ?>" />
     <?php endif; ?>
     <?php endforeach; ?>
     <!-- intl-tel-input styles: same non-blocking load as Font Awesome above. -->
@@ -297,11 +363,12 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
     <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/css/intlTelInput.css" onload="this.onload=null;this.rel='stylesheet'" />
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/css/intlTelInput.css" /></noscript>
     <?php endif; ?>
-    <?php if (!empty($page['defer_css'])): ?>
-    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>" media="print" onload="this.media='all';this.onload=null" />
-    <noscript><link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>" /></noscript>
+    <?php if ($defer_style): ?>
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>?v=2" media="print" onload="this.media='all';this.onload=null" />
+    <noscript><link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>?v=2" /></noscript>
     <?php else: ?>
-    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>" />
+    <link rel="stylesheet" href="<?= htmlspecialchars(asset_url('assets/css/style.css')) ?>?v=2" />
+    <?php endif; ?>
     <?php endif; ?>
     
     <!-- Dynamic Website Theme Overrides -->

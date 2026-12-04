@@ -1670,24 +1670,57 @@ function get_offplan_filters(array $projects)
 	];
 }
 
-// One off-plan project for the detail page (/property/<slug>), everything the page prints, or [] when not found
+// Logged-in admin session check for previewing hidden projects from admin links.
+function is_admin_preview()
+{
+	return !empty($_SESSION['email_id']);
+}
+
+// Prevent browsers or upstream caches from storing hidden previews or 302 fallbacks.
+function property_send_nocache_headers($include_noindex = false)
+{
+	if (!headers_sent()) {
+		header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+		header('Pragma: no-cache');
+		header('Expires: Thu, 01 Jan 1970 00:00:00 GMT');
+		if ($include_noindex) {
+			header('X-Robots-Tag: noindex, nofollow');
+		}
+	}
+}
+
+// Redirect without letting session_cache_limiter('public') cache temporary 302 fallbacks.
+function property_redirect_nocache($url, $status = 302)
+{
+	if ($status !== 301) {
+		property_send_nocache_headers();
+	}
+	header('Location: ' . $url, true, $status);
+	exit;
+}
+
+// One off-plan (or commercial) project for the detail page (/property/<slug>), everything the page prints, or [] when not found
 function get_offplan_project($slug)
 {
 	$slug = trim(str_replace('/', '', (string) $slug));
 	if ($slug === '') {
 		return [];
 	}
+	$active_filter = is_admin_preview() ? '' : " AND p.is_active = '1'";
 	$project = db_row(
 		"SELECT p.*, d.dev_heading, d.dev_slug, d.dev_img, c.comm_location
 			FROM tbl_proj p
 			LEFT JOIN tbl_developer d ON d.dev_id = p.prj_dev_id
 			LEFT JOIN tbl_community c ON c.comm_id = p.prj_comm_id
-			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 1 AND p.is_active = '1'
-			ORDER BY p.prj_id DESC LIMIT 1",
+			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id IN (1, 4){$active_filter}
+			ORDER BY (p.is_active = '1') DESC, p.prj_id DESC LIMIT 1",
 		[$slug]
 	);
 	if (!$project) {
 		return [];
+	}
+	if (($project['is_active'] ?? '1') !== '1') {
+		property_send_nocache_headers(true);
 	}
 	$id = (int) $project['prj_id'];
 	$name = trim($project['proj_name']) ?: trim($project['proj_name_on_card']);
@@ -2032,16 +2065,20 @@ function get_buy_project($slug)
 		return [];
 	}
 
+	$active_filter = is_admin_preview() ? '' : " AND p.is_active = '1'";
 	$project = db_row(
 		"SELECT p.*, c.comm_heading, c.comm_location, c.comm_long_descp
 			FROM tbl_proj p
 			LEFT JOIN tbl_community c ON c.comm_id = p.prj_comm_id
-			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 7 AND p.is_active = '1'
-			ORDER BY p.prj_id DESC LIMIT 1",
+			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 7{$active_filter}
+			ORDER BY (p.is_active = '1') DESC, p.prj_id DESC LIMIT 1",
 		[$slug]
 	);
 	if (!$project) {
 		return [];
+	}
+	if (($project['is_active'] ?? '1') !== '1') {
+		property_send_nocache_headers(true);
 	}
 
 	$id = (int) $project['prj_id'];
@@ -2526,16 +2563,20 @@ function get_rent_project($slug)
 		return [];
 	}
 
+	$active_filter = is_admin_preview() ? '' : " AND p.is_active = '1'";
 	$project = db_row(
 		"SELECT p.*, c.comm_heading, c.comm_location, c.comm_long_descp
 			FROM tbl_proj p
 			LEFT JOIN tbl_community c ON c.comm_id = p.prj_comm_id
-			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 8 AND p.is_active = '1'
-			ORDER BY p.prj_id DESC LIMIT 1",
+			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 8{$active_filter}
+			ORDER BY (p.is_active = '1') DESC, p.prj_id DESC LIMIT 1",
 		[$slug]
 	);
 	if (!$project) {
 		return [];
+	}
+	if (($project['is_active'] ?? '1') !== '1') {
+		property_send_nocache_headers(true);
 	}
 
 	$id = (int) $project['prj_id'];
@@ -3066,16 +3107,20 @@ function get_international_project($slug)
 		return [];
 	}
 
+	$active_filter = is_admin_preview() ? '' : " AND p.is_active = '1'";
 	$project = db_row(
 		"SELECT p.*, d.dev_heading, d.dev_slug, d.dev_innr_img
 			FROM tbl_proj p
 			LEFT JOIN tbl_developer d ON d.dev_id = p.prj_dev_id
-			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 3 AND p.is_active = '1'
-			ORDER BY p.prj_id DESC LIMIT 1",
+			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 3{$active_filter}
+			ORDER BY (p.is_active = '1') DESC, p.prj_id DESC LIMIT 1",
 		[$slug]
 	);
 	if (!$project) {
 		return [];
+	}
+	if (($project['is_active'] ?? '1') !== '1') {
+		property_send_nocache_headers(true);
 	}
 
 	$id = (int) $project['prj_id'];
@@ -3446,18 +3491,22 @@ function get_ready_project($slug)
 		return [];
 	}
 
+	$active_filter = is_admin_preview() ? '' : " AND p.is_active = '1'";
 	$project = db_row(
 		"SELECT p.*, d.dev_heading, d.dev_slug, d.dev_innr_img,
 					c.comm_heading, c.comm_location, c.comm_long_descp
 			FROM tbl_proj p
 			LEFT JOIN tbl_developer d ON d.dev_id = p.prj_dev_id
 			LEFT JOIN tbl_community c ON c.comm_id = p.prj_comm_id
-			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 2 AND p.is_active = '1'
-			ORDER BY p.prj_id DESC LIMIT 1",
+			WHERE TRIM(p.proj_slug) = ? AND p.prj_type_id = 2{$active_filter}
+			ORDER BY (p.is_active = '1') DESC, p.prj_id DESC LIMIT 1",
 		[$slug]
 	);
 	if (!$project) {
 		return [];
+	}
+	if (($project['is_active'] ?? '1') !== '1') {
+		property_send_nocache_headers(true);
 	}
 
 	$id = (int) $project['prj_id'];
@@ -4896,9 +4945,9 @@ function get_developers_page_data()
 
 	$banner_img = trim((string) ($content['dev_cont_img'] ?? ''));
 	if ($banner_img !== '') {
-		$hero_bg = BASE_URL_IMG . 'developer/' . rawurlencode($banner_img);
+		$hero_bg = dre_img(BASE_URL_IMG . 'developer/' . rawurlencode($banner_img), 1400);
 	} else {
-		$hero_bg = BASE_URL . 'images/home-sec/offplan-property.jpg';
+		$hero_bg = dre_img(BASE_URL . 'images/home-sec/offplan-property.jpg', 1400);
 	}
 
 	$heading = trim((string) ($content['dev_cont_heading'] ?? '')) ?: 'Developers';
@@ -4928,7 +4977,7 @@ function get_developers_page_data()
 	foreach ($exclusive_raw as $ep) {
 		$slug = trim((string) $ep['dev_slug']);
 		$logo = trim((string) $ep['dev_img']);
-		$logo_url = $logo !== '' ? BASE_URL_IMG . 'developer/' . rawurlencode($logo) : '';
+		$logo_url = $logo !== '' ? dre_img(BASE_URL_IMG . 'developer/' . rawurlencode($logo), 260) : '';
 
 		// Cover image: prefer uploaded featured cover, then existing partner photos / developer images
 		$deal_img = '';
@@ -4946,6 +4995,7 @@ function get_developers_page_data()
 		} else {
 			$deal_img = $hero_bg;
 		}
+		$deal_img = dre_img($deal_img, 800);
 
 		$desc = trim(strip_tags((string) $ep['dev_short_descp']));
 		if ($desc === '') {
@@ -4959,6 +5009,7 @@ function get_developers_page_data()
 			'slug' => $slug,
 			'url' => page_link($slug, 'developer/' . $slug),
 			'logo' => $logo_url,
+			'logo_dimensions' => $logo_url !== '' ? dre_image_dimensions($logo_url, 260, 70) : ['width' => 260, 'height' => 70],
 			'image' => $deal_img,
 			'desc' => $desc,
 		];
@@ -4999,7 +5050,7 @@ function get_developers_page_data()
 		$letters_present[$first_letter] = true;
 
 		$logo = trim((string) $d['dev_img']);
-		$logo_url = $logo !== '' ? BASE_URL_IMG . 'developer/' . rawurlencode($logo) : BASE_URL . 'assets/img/comm-fallback.jpg';
+		$logo_url = $logo !== '' ? dre_img(BASE_URL_IMG . 'developer/' . rawurlencode($logo), 260) : BASE_URL . 'assets/img/comm-fallback.jpg';
 
 		$desc = trim(strip_tags((string) $d['dev_short_descp']));
 		if ($desc === '') {
@@ -5018,6 +5069,7 @@ function get_developers_page_data()
 			'slug' => $slug,
 			'url' => page_link($slug, 'developer/' . $slug),
 			'logo' => $logo_url,
+			'logo_dimensions' => dre_image_dimensions($logo_url, 260, 90),
 			'desc' => $desc,
 			'letter' => $first_letter,
 			'top' => $top,
@@ -5053,7 +5105,7 @@ function get_developers_page_data()
 function get_single_developer_data($slug)
 {
 	global $conn;
-	$measure_image_dimensions = strtolower(trim((string) $slug)) === 'sharafi-development';
+	$measure_image_dimensions = true;
 	$safe_slug = mysqli_real_escape_string($conn, trim((string) $slug));
 	if ($safe_slug === '') {
 		return null;

@@ -44,7 +44,6 @@ function set_query($conn, $sql, array $params = [])
 		$result = mysqli_stmt_get_result($stmt);
 		mysqli_stmt_close($stmt);
 	} catch (mysqli_sql_exception $error) {
-		// This server reports database errors as exceptions.
 		error_log('Settings query failed: ' . $error->getMessage());
 		return false;
 	}
@@ -58,30 +57,56 @@ function set_query($conn, $sql, array $params = [])
 	return $rows;
 }
 
+// Ensure separate Preloader Image, Background Image, and Video columns exist cleanly.
+function hero_ensure_columns($conn)
+{
+	$cols = [];
+	foreach (set_query($conn, 'SHOW COLUMNS FROM tbl_hero_section') ?: [] as $col) {
+		$cols[strtolower((string) $col['Field'])] = true;
+	}
+	$missing = [];
+	if (!isset($cols['preloader_image'])) {
+		$missing[] = "ADD COLUMN `preloader_image` VARCHAR(500) NULL DEFAULT NULL AFTER `media_path`";
+	}
+	if (!isset($cols['image_path'])) {
+		$missing[] = "ADD COLUMN `image_path` VARCHAR(500) NULL DEFAULT NULL AFTER `preloader_image`";
+	}
+	if (!isset($cols['video_path'])) {
+		$missing[] = "ADD COLUMN `video_path` VARCHAR(500) NULL DEFAULT NULL AFTER `image_path`";
+	}
+	if ($missing) {
+		set_query($conn, 'ALTER TABLE tbl_hero_section ' . implode(', ', $missing));
+		set_query($conn, "UPDATE tbl_hero_section SET video_path = media_path WHERE media_type = 'video' AND (video_path IS NULL OR video_path = '')");
+		set_query($conn, "UPDATE tbl_hero_section SET image_path = media_path WHERE media_type = 'image' AND (image_path IS NULL OR image_path = '')");
+	}
+}
+hero_ensure_columns($conn);
+
 // Picture types by what the file really contains: real type => extension it is stored with.
 const SET_IMAGE_TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
 const SET_ICON_TYPES = ['image/vnd.microsoft.icon' => 'ico', 'image/x-icon' => 'ico'];
 const SET_IMAGE_MAX = 5 * 1024 * 1024;
 
-// Checks one uploaded picture by extension and by its real content.
-// Returns [extension to store it with, error]; the extension is '' when no file was chosen.
 function set_check_upload($file, $label, $allow_icon = false)
 {
 	if (!is_array($file) || is_array($file['name']) || $file['error'] === UPLOAD_ERR_NO_FILE || (string) $file['name'] === '') {
-	  return ['', ''];
+		return ['', ''];
 	}
 	if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE || $file['size'] > SET_IMAGE_MAX) {
-	  return ['', "$label is too large (maximum 5 MB)."];
+		return ['', "$label is too large (maximum 5 MB)."];
 	}
 	if ($file['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name'])) {
-	  return ['', "$label could not be uploaded. Please try again."];
+		return ['', "$label could not be uploaded. Please try again."];
 	}
 	$types = SET_IMAGE_TYPES + ($allow_icon ? SET_ICON_TYPES : []);
 	$extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
+	if ($extension === 'jpeg' || $extension === 'jfif') {
+		$extension = 'jpg';
+	}
 	$finfo = new finfo(FILEINFO_MIME_TYPE);
 	$real = $finfo->file($file['tmp_name']);
-	if (!in_array($extension === 'jpeg' ? 'jpg' : $extension, $types, true) || !isset($types[$real])) {
-	  return ['', "$label must be one of: " . strtoupper(implode(', ', array_unique(array_values($types)))) . '.'];
+	if (!in_array($extension, $types, true) || !isset($types[$real])) {
+		return ['', "$label must be one of: " . strtoupper(implode(', ', array_unique(array_values($types)))) . '.'];
 	}
 	return [$types[$real], ''];
 }
@@ -91,6 +116,9 @@ const WP_VIDEO_TYPES = ['video/mp4' => 'mp4', 'video/webm' => 'webm'];
 const WP_VIDEO_MAX = 32 * 1024 * 1024;
 function wp_check_video($file)
 {
+	if (!is_array($file) || is_array($file['name']) || $file['error'] === UPLOAD_ERR_NO_FILE || (string) $file['name'] === '') {
+		return ['', ''];
+	}
 	if ($file['error'] === UPLOAD_ERR_INI_SIZE || $file['error'] === UPLOAD_ERR_FORM_SIZE || $file['size'] > WP_VIDEO_MAX) {
 		return ['', 'The video is too large (maximum 32 MB).'];
 	}
@@ -106,237 +134,323 @@ function wp_check_video($file)
 	return [WP_VIDEO_TYPES[$real], ''];
 }
 
-// What this page works on.
-$page = [
-	'key' => 'hero', 'file' => 'manage-hero-section.php', 'table' => 'tbl_hero_section',
-	'title' => 'Home page hero', 'one' => 'hero item', 'many' => 'hero items', 'add_label' => 'Add a hero picture or video',
-	'blurb' => 'The large picture or video at the top of the home page, behind the property search.',
-	'how' => 'The home page takes one live item per screen size (the one with the largest position number). When the desktop item is a video, that video is used on every screen size.',
-	'path_col' => 'media_path', 'type_col' => 'media_type', 'order_col' => 'display_order', 'touch' => ', updated_at = NOW()',
-	'image_folder' => 'hero/', 'video_folder' => 'hero/videos/', 'slots' => 0, 'unused_label' => 'Live, but another item is used',
-	'accept' => 'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm', 'heavy' => 8 * 1024 * 1024,
-	'file_label' => 'Picture or video', 'file_help' => 'Picture: JPG, PNG, WEBP or GIF, up to 5 MB; about 1920 × 1080 fits best. Video: MP4 or WEBM, up to 32 MB; a short clip under 8 MB keeps the home page fast.',
-	'fields' => [
-		'screen' => ['col' => 'img_screen_size', 'label' => 'Screen size', 'type' => 'choice', 'choices' => ['desktop' => 'Desktop', 'tablet' => 'Tablet', 'mobile' => 'Mobile'], 'default' => 'desktop', 'help' => 'A video is only played when it is the desktop item.'],
-		'order' => ['col' => 'display_order', 'label' => 'Position', 'type' => 'number', 'help' => 'With several live items for one screen size, the largest number is used.'],
-		'title' => ['col' => 'title', 'label' => 'Note', 'type' => 'text', 'max' => 200, 'placeholder' => 'Palm Jumeirah drone clip', 'help' => 'For your own reference; the home page does not show it.'],
-	],
-];
-$t = $page['table'];
+$t = 'tbl_hero_section';
 $media_root = 'assets/media/';
-$self = BASE_URL . $page['file'];
+$self = BASE_URL . 'manage-hero-section.php';
+const HERO_HEAVY_BYTES = 8 * 1024 * 1024;
 
-// Lighter copies of a hero video that the home page uses when they exist next to it.
-function wp_related_files($path)
+function hero_media_url($path, $media_root)
 {
-	$base = preg_replace('/\.[a-z0-9]+$/i', '', $path);
-	return [$path, $base . '.web.mp4', $base . '.poster.jpg'];
+	$path = trim((string) $path);
+	if ($path === '') {
+		return '';
+	}
+	return BASE_URL . $media_root . implode('/', array_map('rawurlencode', explode('/', $path)));
+}
+
+function hero_legacy_poster($video_path, $media_root)
+{
+	$video_path = trim((string) $video_path);
+	if ($video_path === '') {
+		return '';
+	}
+	$poster = preg_replace('/(\.web)?\.[^.]+$/i', '.poster.jpg', $video_path);
+	return $poster !== '' && is_file($media_root . $poster) ? $poster : '';
+}
+
+function hero_resolve_row(array $row, $media_root)
+{
+	$type = ($row['media_type'] ?? 'video') === 'image' ? 'image' : 'video';
+	$legacy_path = trim((string) ($row['media_path'] ?? ''));
+	$video = trim((string) ($row['video_path'] ?? ''));
+	if ($video === '' && $type === 'video' && $legacy_path !== '') {
+		$video = $legacy_path;
+	}
+	$image = trim((string) ($row['image_path'] ?? ''));
+	if ($image === '' && $type === 'image' && $legacy_path !== '') {
+		$image = $legacy_path;
+	}
+	$preloader = trim((string) ($row['preloader_image'] ?? ''));
+	if ($preloader === '' && $video !== '') {
+		$preloader = hero_legacy_poster($video, $media_root);
+	}
+	return [
+		'id' => (int) ($row['id'] ?? 0),
+		'screen' => (string) ($row['img_screen_size'] ?? 'desktop'),
+		'mode' => $type,
+		'preloader' => $preloader,
+		'video' => $video,
+		'image' => $image,
+		'title' => trim((string) ($row['title'] ?? '')),
+		'is_active' => (int) ($row['is_active'] ?? 0) === 1,
+		'display_order' => (int) ($row['display_order'] ?? 0),
+	];
+}
+
+// Safely remove a replaced/deleted media file only if no remaining row points to it.
+function hero_unlink_if_unused($conn, $table, $path, $media_root, $include_legacy_variants = false)
+{
+	$path = trim((string) $path);
+	if ($path === '' || strpos($path, '..') !== false) {
+		return;
+	}
+	$in_use = set_query(
+		$conn,
+		"SELECT id FROM $table WHERE media_path = ? OR preloader_image = ? OR image_path = ? OR video_path = ? LIMIT 1",
+		[$path, $path, $path, $path]
+	);
+	if ($in_use) {
+		return;
+	}
+	$targets = [$path];
+	if ($include_legacy_variants) {
+		$base = preg_replace('/(\.web)?\.[a-z0-9]+$/i', '', $path);
+		$targets[] = $base . '.web.mp4';
+		// Keep legacy poster if any row resolved to it
+		$poster = $base . '.poster.jpg';
+		$poster_used = set_query($conn, "SELECT id FROM $table WHERE preloader_image = ? OR image_path = ? LIMIT 1", [$poster, $poster]);
+		if (!$poster_used) {
+			$targets[] = $poster;
+		}
+	}
+	foreach (array_unique($targets) as $rel) {
+		if ($rel !== '' && is_file($media_root . $rel)) {
+			@unlink($media_root . $rel);
+		}
+	}
 }
 
 // ---------------------------------------------------------------
-// Actions. Each one is a POST with the form token, then a redirect.
+// Actions
 // ---------------------------------------------------------------
 $errors = [];
-$old = null;      // what was typed, when a save was refused
+$posted_screen = '';
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 	$action = is_string($_POST['wp_action'] ?? null) ? $_POST['wp_action'] : '';
 	$id = (int) ($_POST['id'] ?? 0);
 	$token_ok = is_string($_POST['csrf'] ?? null) && hash_equals($_SESSION['admin_csrf'], $_POST['csrf']);
-	$row = $id > 0 ? (set_query($conn, "SELECT * FROM $t WHERE id = ?", [$id]) ?: []) : [];
-	$row = $row ? $row[0] : null;
 
 	if (!$token_ok) {
 		$errors[] = 'The form expired. Please try again.';
-		if ($action !== 'save') {
+		if ($action !== 'save_view') {
 			header('Location: ' . $self . '?done=expired');
 			exit;
 		}
 	}
 
-	if ($action === 'toggle' && $row) {
-		$old_data = $logger->getOldRecordData($t, $id);
-		set_query($conn, "UPDATE $t SET is_active = ? WHERE id = ?", [(int) $row['is_active'] === 1 ? 0 : 1, $id]);
-		$logger->log('UPDATE', $t, $id, $old_data, $logger->getOldRecordData($t, $id), $page['title'] . ': ' . ((int) $row['is_active'] === 1 ? 'hidden' : 'shown'));
-		header('Location: ' . $self . '?done=' . ((int) $row['is_active'] === 1 ? 'hidden' : 'shown'));
-		exit;
-	}
-
-	if ($action === 'delete' && $row) {
-		$old_data = $logger->getOldRecordData($t, $id);
-		$logger->log('DELETE', $t, $id, $old_data, null, $page['title'] . ': deleted ' . $row[$page['path_col']]);
-		$logger->archiveDeletedRecord($t, $id, $old_data);
-		if (set_query($conn, "DELETE FROM $t WHERE id = ?", [$id])) {
-			$path = trim((string) $row[$page['path_col']]);
-			foreach ($path !== '' && strpos($path, '..') === false ? wp_related_files($path) : [] as $file) {
-				if (is_file($media_root . $file)) {
-					@unlink($media_root . $file);
-				}
-			}
-		}
-		header('Location: ' . $self . '?done=deleted');
-		exit;
-	}
-
-	if ($action === 'save') {
-		if ($id > 0 && !$row) {
-			header('Location: ' . $self . '?done=gone');
+	if ($token_ok && $action === 'toggle' && $id > 0) {
+		$found = set_query($conn, "SELECT * FROM $t WHERE id = ?", [$id]);
+		if ($found) {
+			$row = $found[0];
+			$old_data = $logger->getOldRecordData($t, $id);
+			$next_active = (int) $row['is_active'] === 1 ? 0 : 1;
+			set_query($conn, "UPDATE $t SET is_active = ?, updated_at = NOW() WHERE id = ?", [$next_active, $id]);
+			$logger->log('UPDATE', $t, $id, $old_data, $logger->getOldRecordData($t, $id), 'Hero ' . $row['img_screen_size'] . ': ' . ($next_active === 1 ? 'shown' : 'hidden'));
+			header('Location: ' . $self . '?done=' . ($next_active === 1 ? 'shown' : 'hidden'));
 			exit;
 		}
-		$old = [];
-		$data = [];
-		foreach ($page['fields'] as $name => $field) {
-			$value = isset($_POST[$name]) && is_string($_POST[$name]) ? trim($_POST[$name]) : '';
-			$old[$name] = $value;
-			if ($field['type'] === 'number') {
-				if ($value !== '' && !preg_match('/^\d{1,6}$/', $value)) {
-					$errors[] = $field['label'] . ': type a whole number.';
-				}
-				$value = (int) $value;
-			} elseif ($field['type'] === 'choice') {
-				if (!isset($field['choices'][$value])) {
-					$errors[] = $field['label'] . ': choose one from the list.';
-				}
-			} elseif ($field['type'] === 'link') {
-				if ($value !== '' && !preg_match('#^https://[^\s<>"\']+$#i', $value)) {
-					$errors[] = $field['label'] . ': paste the full address, starting with https://';
-				}
-				$value = mb_substr($value, 0, 500);
-			} else {
-				$value = mb_substr($value, 0, $field['max']);
-			}
-			if (!empty($field['required']) && $value === '') {
-				$errors[] = $field['label'] . ' is needed.';
-			}
-			$data[$field['col']] = $value;
-		}
-		$old['is_active'] = isset($_POST['is_active']) ? '1' : '';
-		$data['is_active'] = $old['is_active'] === '1' ? 1 : 0;
+	}
 
-		// The file: a picture, or (where the page allows it) a video.
-		$file = $_FILES['media_file'] ?? null;
-		$has_file = is_array($file) && !is_array($file['name']) && $file['error'] !== UPLOAD_ERR_NO_FILE && (string) $file['name'] !== '';
-		$new_path = '';
-		$kind = '';
-		if ($has_file) {
-			$extension = strtolower(pathinfo((string) $file['name'], PATHINFO_EXTENSION));
-			if ($page['video_folder'] !== '' && in_array($extension, WP_VIDEO_TYPES, true)) {
-				list($extension, $error) = wp_check_video($file);
-				$kind = 'video';
-			} else {
-				list($extension, $error) = set_check_upload($file, 'The picture');
-				$kind = 'image';
+	if ($token_ok && $action === 'delete' && $id > 0) {
+		$found = set_query($conn, "SELECT * FROM $t WHERE id = ?", [$id]);
+		if ($found) {
+			$row = $found[0];
+			$old_data = $logger->getOldRecordData($t, $id);
+			$logger->log('DELETE', $t, $id, $old_data, null, 'Hero item deleted: ' . $row['img_screen_size']);
+			$logger->archiveDeletedRecord($t, $id, $old_data);
+			if (set_query($conn, "DELETE FROM $t WHERE id = ?", [$id])) {
+				hero_unlink_if_unused($conn, $t, $row['preloader_image'] ?? '', $media_root);
+				hero_unlink_if_unused($conn, $t, $row['image_path'] ?? '', $media_root);
+				hero_unlink_if_unused($conn, $t, $row['video_path'] ?? '', $media_root, true);
+				hero_unlink_if_unused($conn, $t, $row['media_path'] ?? '', $media_root, ($row['media_type'] ?? '') === 'video');
 			}
-			if ($error !== '') {
-				$errors[] = $error;
-			} else {
-				$new_path = ($kind === 'video' ? $page['video_folder'] : $page['image_folder']) . time() . '_' . bin2hex(random_bytes(6)) . '.' . $extension;
-			}
-		} elseif (!$row) {
-			$errors[] = $page['video_folder'] !== '' ? 'Choose a picture or a video.' : 'Choose a picture.';
+			header('Location: ' . $self . '?done=deleted');
+			exit;
+		}
+	}
+
+	if ($token_ok && $action === 'save_view') {
+		$screen = ($_POST['screen'] ?? '') === 'mobile' ? 'mobile' : 'desktop';
+		$posted_screen = $screen;
+		$label_prefix = ucfirst($screen) . ' View';
+
+		$existing = $id > 0
+			? (set_query($conn, "SELECT * FROM $t WHERE id = ? AND img_screen_size = ?", [$id, $screen]) ?: [])
+			: (set_query($conn, "SELECT * FROM $t WHERE img_screen_size = ? ORDER BY is_active DESC, display_order DESC, id DESC LIMIT 1", [$screen]) ?: []);
+		$row = $existing ? $existing[0] : null;
+		$resolved = $row ? hero_resolve_row($row, $media_root) : ['preloader' => '', 'video' => '', 'image' => ''];
+
+		$mode = ($_POST['media_type'] ?? 'video') === 'image' ? 'image' : 'video';
+		$is_active = isset($_POST['is_active']) ? 1 : 0;
+		$title = mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 200);
+
+		$remove_preloader = !empty($_POST['remove_preloader']);
+		$remove_video = !empty($_POST['remove_video']);
+		$remove_image = !empty($_POST['remove_image']);
+
+		// Validate uploaded files
+		list($pre_ext, $pre_err) = set_check_upload($_FILES['preloader_file'] ?? null, "$label_prefix Preloader Image");
+		if ($pre_err !== '') {
+			$errors[] = $pre_err;
+		}
+		list($img_ext, $img_err) = set_check_upload($_FILES['image_file'] ?? null, "$label_prefix Background Image");
+		if ($img_err !== '') {
+			$errors[] = $img_err;
+		}
+		list($vid_ext, $vid_err) = wp_check_video($_FILES['video_file'] ?? null);
+		if ($vid_err !== '') {
+			$errors[] = "$label_prefix Video: " . lcfirst($vid_err);
 		}
 
-		if (!$errors && $new_path !== '') {
-			if (!is_dir(dirname($media_root . $new_path))) {
-				mkdir(dirname($media_root . $new_path), 0755, true);
+		$next_preloader = $remove_preloader ? '' : $resolved['preloader'];
+		$next_image = $remove_image ? '' : $resolved['image'];
+		$next_video = $remove_video ? '' : $resolved['video'];
+
+		if ($is_active === 1 && $mode === 'video' && $vid_ext === '' && $next_video === '') {
+			$errors[] = "$label_prefix: Please upload a Video, or switch Display Mode to Image.";
+		}
+		if ($is_active === 1 && $mode === 'image' && $img_ext === '' && $next_image === '' && $pre_ext === '' && $next_preloader === '') {
+			$errors[] = "$label_prefix: Please upload an Image (or Preloader Image), or switch Display Mode to Video.";
+		}
+		if ($pre_ext === '' && $img_ext === '' && $vid_ext === '' && $next_preloader === '' && $next_image === '' && $next_video === '') {
+			$errors[] = "$label_prefix: Please upload at least a Preloader Image, Video, or Image.";
+		}
+
+		$uploaded_files = [];
+		if (!$errors) {
+			$move_file = function ($file_arr, $sub_dir, $ext) use ($media_root, &$uploaded_files, &$errors, $label_prefix) {
+				if ($ext === '') {
+					return '';
+				}
+				$rel = $sub_dir . time() . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+				$target_dir = dirname($media_root . $rel);
+				if (!is_dir($target_dir) && !@mkdir($target_dir, 0775, true)) {
+					$errors[] = "$label_prefix upload folder ($target_dir) could not be created. Check directory permissions.";
+					return '';
+				}
+				if (!is_writable($target_dir)) {
+					$errors[] = "$label_prefix upload folder ($target_dir) is not writable by the web server.";
+					return '';
+				}
+				if (!@move_uploaded_file($file_arr['tmp_name'], $media_root . $rel)) {
+					$errors[] = "$label_prefix file could not be written to disk.";
+					return '';
+				}
+				$uploaded_files[] = $rel;
+				return $rel;
+			};
+
+			if ($pre_ext !== '') {
+				$next_preloader = $move_file($_FILES['preloader_file'], 'hero/preloader/', $pre_ext);
 			}
-			if (!move_uploaded_file($file['tmp_name'], $media_root . $new_path)) {
-				$errors[] = 'The file could not be stored on the server. Nothing was saved.';
+			if ($img_ext !== '') {
+				$next_image = $move_file($_FILES['image_file'], 'hero/', $img_ext);
+			}
+			if ($vid_ext !== '') {
+				$next_video = $move_file($_FILES['video_file'], 'hero/videos/', $vid_ext);
 			}
 		}
 
 		if (!$errors) {
-			if ($new_path !== '') {
-				$data[$page['path_col']] = $new_path;
-				$data[$page['type_col']] = $kind;
-			}
+			$active_media_path = $mode === 'video'
+				? ($next_video !== '' ? $next_video : ($next_image !== '' ? $next_image : $next_preloader))
+				: ($next_image !== '' ? $next_image : ($next_preloader !== '' ? $next_preloader : $next_video));
+
+			// Ensure this saved slot is the top priority for its screen size when live
+			$max_order_row = set_query($conn, "SELECT COALESCE(MAX(display_order), 0) AS m FROM $t WHERE img_screen_size = ?", [$screen]);
+			$top_order = $row ? max((int) $row['display_order'], (int) ($max_order_row[0]['m'] ?? 0)) : ((int) ($max_order_row[0]['m'] ?? 0) + 1);
+
 			if ($row) {
-				$old_data = $logger->getOldRecordData($t, $id);
-				$assignments = [];
-				foreach (array_keys($data) as $column) {
-					$assignments[] = "$column = ?";
-				}
-				$saved = set_query($conn, "UPDATE $t SET " . implode(', ', $assignments) . $page['touch'] . ' WHERE id = ?', array_merge(array_values($data), [$id]));
-				$record_id = $id;
+				$row_id = (int) $row['id'];
+				$old_data = $logger->getOldRecordData($t, $row_id);
+				$saved = set_query(
+					$conn,
+					"UPDATE $t SET media_type = ?, media_path = ?, preloader_image = ?, image_path = ?, video_path = ?, title = ?, is_active = ?, display_order = ?, updated_at = NOW() WHERE id = ?",
+					[$mode, $active_media_path, $next_preloader, $next_image, $next_video, $title, $is_active, $top_order, $row_id]
+				);
+				$record_id = $row_id;
 			} else {
-				$saved = set_query($conn, "INSERT INTO $t (" . implode(', ', array_keys($data)) . ') VALUES (' . implode(', ', array_fill(0, count($data), '?')) . ')', array_values($data));
+				$saved = set_query(
+					$conn,
+					"INSERT INTO $t (media_type, media_path, preloader_image, image_path, video_path, img_screen_size, title, is_active, display_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+					[$mode, $active_media_path, $next_preloader, $next_image, $next_video, $screen, $title, $is_active, $top_order]
+				);
 				$record_id = $saved ? (int) mysqli_insert_id($conn) : 0;
 			}
+
 			if (!$saved) {
-				if ($new_path !== '' && is_file($media_root . $new_path)) {
-					@unlink($media_root . $new_path);
-				}
-				$errors[] = 'This could not be saved. Please try again.';
-			} else {
-				// The file that was replaced is no longer needed.
-				$replaced = $row && $new_path !== '' ? trim((string) $row[$page['path_col']]) : '';
-				foreach ($replaced !== '' && strpos($replaced, '..') === false ? wp_related_files($replaced) : [] as $file_path) {
-					if (is_file($media_root . $file_path)) {
-						@unlink($media_root . $file_path);
+				foreach ($uploaded_files as $rel) {
+					if (is_file($media_root . $rel)) {
+						@unlink($media_root . $rel);
 					}
 				}
-				$logger->log($row ? 'UPDATE' : 'INSERT', $t, $record_id, $row ? $old_data : null, $logger->getOldRecordData($t, $record_id), $page['title'] . ($row ? ' updated' : ' added'));
-				header('Location: ' . $self . '?done=' . ($row ? 'saved' : 'added'));
+				$errors[] = 'Could not save changes to database. Please try again.';
+			} else {
+				if ($row) {
+					if ($resolved['preloader'] !== '' && $resolved['preloader'] !== $next_preloader) {
+						hero_unlink_if_unused($conn, $t, $resolved['preloader'], $media_root);
+					}
+					if ($resolved['image'] !== '' && $resolved['image'] !== $next_image) {
+						hero_unlink_if_unused($conn, $t, $resolved['image'], $media_root);
+					}
+					if ($resolved['video'] !== '' && $resolved['video'] !== $next_video) {
+						hero_unlink_if_unused($conn, $t, $resolved['video'], $media_root, true);
+					}
+				}
+				$logger->log($row ? 'UPDATE' : 'INSERT', $t, $record_id, $row ? $old_data : null, $logger->getOldRecordData($t, $record_id), "$label_prefix updated ($mode)");
+				header('Location: ' . $self . '?done=saved_' . $screen);
 				exit;
+			}
+		} else {
+			foreach ($uploaded_files as $rel) {
+				if (is_file($media_root . $rel)) {
+					@unlink($media_root . $rel);
+				}
 			}
 		}
 	}
 }
 
 // ---------------------------------------------------------------
-// What the page shows
+// Load primary Desktop & Mobile view rows + extra rows
 // ---------------------------------------------------------------
-$rows = set_query($conn, "SELECT * FROM $t ORDER BY {$page['order_col']} ASC, id ASC") ?: [];
+$rows = set_query($conn, "SELECT * FROM $t ORDER BY display_order DESC, id DESC") ?: [];
 
-// Which rows the home page really uses, worked out the way index.php does it.
-$in_use = [];
-if ($page['key'] === 'hero') {
-	$winner = [];
-	foreach ($rows as $row) {
-		if ((int) $row['is_active'] === 1) {
-			$winner[$row['img_screen_size']] = $row;
+$pick_primary = function ($screen) use ($rows) {
+	$fallback = null;
+	foreach ($rows as $r) {
+		if (($r['img_screen_size'] ?? '') === $screen) {
+			if ((int) $r['is_active'] === 1) {
+				return $r;
+			}
+			if ($fallback === null) {
+				$fallback = $r;
+			}
 		}
 	}
-	if (isset($winner['desktop']) && $winner['desktop']['media_type'] === 'video') {
-		$in_use[(int) $winner['desktop']['id']] = 'On the home page, all screen sizes';
-	} else {
-		foreach ($winner as $size => $row) {
-			$in_use[(int) $row['id']] = 'On the home page: ' . $size;
-		}
-	}
-} else {
-	$slot = 0;
-	foreach ($rows as $row) {
-		if ((int) $row['is_active'] === 1 && $slot < $page['slots']) {
-			$slot++;
-			$in_use[(int) $row['id']] = 'Slot ' . $slot . ' of ' . $page['slots'];
-		}
-	}
-}
-$stat = ['live' => 0, 'hidden' => 0, 'used' => count($in_use)];
-foreach ($rows as $row) {
-	$stat[(int) $row['is_active'] === 1 ? 'live' : 'hidden']++;
-}
+	return $fallback;
+};
 
-$edit_id = (int) ($_POST['id'] ?? ($_GET['edit'] ?? 0));
-$editing = null;
-foreach ($rows as $row) {
-	if ((int) $row['id'] === $edit_id) {
-		$editing = $row;
-	}
-}
-$values = ['is_active' => $editing ? ((int) $editing['is_active'] === 1 ? '1' : '') : '1'];
-$next_order = 0;
-foreach ($rows as $row) {
-	$next_order = max($next_order, (int) $row[$page['order_col']] + 1);
-}
-foreach ($page['fields'] as $name => $field) {
-	$values[$name] = $editing ? (string) $editing[$field['col']] : ($field['col'] === $page['order_col'] ? (string) $next_order : (string) ($field['default'] ?? ''));
-}
-if ($old !== null) {
-	$values = $old + $values;
-}
+$desktop_raw = $pick_primary('desktop');
+$mobile_raw = $pick_primary('mobile');
 
-$notices = ['added' => 'Added.', 'saved' => 'Changes saved.', 'deleted' => 'Deleted.', 'hidden' => 'Hidden from the website.', 'shown' => 'Shown on the website again.', 'expired' => 'The form expired. Nothing was changed; please try again.', 'gone' => 'That item no longer exists.'];
+$desktop = $desktop_raw ? hero_resolve_row($desktop_raw, $media_root) : ['id' => 0, 'screen' => 'desktop', 'mode' => 'video', 'preloader' => '', 'video' => '', 'image' => '', 'title' => '', 'is_active' => true, 'display_order' => 1];
+$mobile = $mobile_raw ? hero_resolve_row($mobile_raw, $media_root) : ['id' => 0, 'screen' => 'mobile', 'mode' => 'image', 'preloader' => '', 'video' => '', 'image' => '', 'title' => '', 'is_active' => false, 'display_order' => 1];
+
+$primary_ids = array_filter([$desktop['id'], $mobile['id']]);
+$extra_rows = array_values(array_filter($rows, function ($r) use ($primary_ids) {
+	return !in_array((int) $r['id'], $primary_ids, true);
+}));
+
+$notices = [
+	'saved_desktop' => 'Desktop View hero settings saved.',
+	'saved_mobile' => 'Mobile View hero settings saved.',
+	'deleted' => 'Hero item deleted.',
+	'hidden' => 'Item hidden from the website.',
+	'shown' => 'Item shown on the website.',
+	'expired' => 'Session token expired. Please try again.',
+];
 $done = is_string($_GET['done'] ?? null) ? $_GET['done'] : '';
 $notice = $notices[$done] ?? '';
 ?>
@@ -345,129 +459,82 @@ $notice = $notices[$done] ?? '';
 <body id="kt_body"
 	class="header-fixed header-mobile-fixed subheader-enabled subheader-fixed aside-enabled aside-fixed aside-minimize-hoverable page-loading">
 	<!--begin::Main-->
-	<!--begin::Header Mobile-->
 	<div id="kt_header_mobile" class="header-mobile align-items-center header-mobile-fixed">
-		<!--begin::Logo-->
-		<a href="index.html">
+		<a href="<?= BASE_URL ?>dashboard.php">
 			<img alt="Logo" src="<?= BASE_URL ?>assets/media/logos/logo-light.png" />
 		</a>
-		<!--end::Logo-->
-		<!--begin::Toolbar-->
 		<div class="d-flex align-items-center">
-			<!--begin::Aside Mobile Toggle-->
-			<button class="btn p-0 burger-icon burger-icon-left" id="kt_aside_mobile_toggle">
-				<span></span>
-			</button>
-			<!--end::Aside Mobile Toggle-->
-			<!--begin::Header Menu Mobile Toggle-->
-			<button class="btn p-0 burger-icon ml-4" id="kt_header_mobile_toggle">
-				<span></span>
-			</button>
-			<!--end::Header Menu Mobile Toggle-->
-			<!--begin::Topbar Mobile Toggle-->
+			<button class="btn p-0 burger-icon burger-icon-left" id="kt_aside_mobile_toggle"><span></span></button>
+			<button class="btn p-0 burger-icon ml-4" id="kt_header_mobile_toggle"><span></span></button>
 			<button class="btn btn-hover-text-primary p-0 ml-2" id="kt_header_mobile_topbar_toggle">
-				<span class="svg-icon svg-icon-xl">
-					<!--begin::Svg Icon | path:<?= BASE_URL ?>assets/media/svg/icons/General/User.svg-->
-					<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24px"
-						height="24px" viewBox="0 0 24 24" version="1.1">
-						<g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
-							<polygon points="0 0 24 0 24 24 0 24" />
-							<path
-								d="M12,11 C9.790861,11 8,9.209139 8,7 C8,4.790861 9.790861,3 12,3 C14.209139,3 16,4.790861 16,7 C16,9.209139 14.209139,11 12,11 Z"
-								fill="#000000" fill-rule="nonzero" opacity="0.3" />
-							<path
-								d="M3.00065168,20.1992055 C3.38825852,15.4265159 7.26191235,13 11.9833413,13 C16.7712164,13 20.7048837,15.2931929 20.9979143,20.2 C21.0095879,20.3954741 20.9979143,21 20.2466999,21 C16.541124,21 11.0347247,21 3.72750223,21 C3.47671215,21 2.97953825,20.45918 3.00065168,20.1992055 Z"
-								fill="#000000" fill-rule="nonzero" />
-						</g>
-					</svg>
-					<!--end::Svg Icon-->
-				</span>
+				<span class="svg-icon svg-icon-xl"><i class="bi bi-person-circle"></i></span>
 			</button>
-			<!--end::Topbar Mobile Toggle-->
 		</div>
-		<!--end::Toolbar-->
 	</div>
-	<!--end::Header Mobile-->
+
 	<div class="d-flex flex-column flex-root">
-		<!--begin::Page-->
 		<div class="d-flex flex-row flex-column-fluid page">
-			<!--begin::Aside-->
 			<?php include('includes/sidebar.php'); ?>
-			<!--end::Aside-->
-			<!--begin::Wrapper-->
 			<div class="d-flex flex-column flex-row-fluid wrapper" id="kt_wrapper">
-				<!--begin::Header-->
 				<div id="kt_header" class="header header-fixed">
-					<!--begin::Container-->
 					<div class="container-fluid d-flex align-items-stretch justify-content-between">
-						<!--begin::Header Menu Wrapper-->
 						<div class="header-menu-wrapper header-menu-wrapper-left" id="kt_header_menu_wrapper">
-							<!--begin::Header Menu-->
-							<div id="kt_header_menu" class="header-menu header-menu-mobile header-menu-layout-default">
-
-							</div>
-							<!--end::Header Menu-->
+							<div id="kt_header_menu" class="header-menu header-menu-mobile header-menu-layout-default"></div>
 						</div>
-						<!--end::Header Menu Wrapper-->
-						<!--begin::Topbar-->
 						<div class="topbar">
-
-							<!--begin::User-->
 							<div class="topbar-item">
-								<div class="btn btn-icon btn-icon-mobile w-auto btn-clean d-flex align-items-center btn-lg px-2"
-									id="kt_quick_user_toggle">
-									<span
-										class="text-muted font-weight-bold font-size-base d-none d-md-inline mr-1">Hi,</span>
-									<span
-										class="text-dark-50 font-weight-bolder font-size-base d-none d-md-inline mr-3"><?= $_SESSION['username'] ?></span>
+								<div class="btn btn-icon btn-icon-mobile w-auto btn-clean d-flex align-items-center btn-lg px-2" id="kt_quick_user_toggle">
+									<span class="text-muted font-weight-bold font-size-base d-none d-md-inline mr-1">Hi,</span>
+									<span class="text-dark-50 font-weight-bolder font-size-base d-none d-md-inline mr-3"><?= set_e($_SESSION['username'] ?? '') ?></span>
 									<span class="symbol symbol-lg-35 symbol-25 symbol-light-success">
-										<span
-											class="symbol-label font-size-h5 font-weight-bold"><?= substr($_SESSION['username'], 0, 1) ?></span>
+										<span class="symbol-label font-size-h5 font-weight-bold"><?= set_e(substr((string) ($_SESSION['username'] ?? 'A'), 0, 1)) ?></span>
 									</span>
 								</div>
 							</div>
-							<!--end::User-->
 						</div>
-						<!--end::Topbar-->
 					</div>
-					<!--end::Container-->
 				</div>
-				<!--end::Header-->
 
-
-				<!--begin::Content-->
 				<div class="content d-flex flex-column flex-column-fluid dre-dash-content" id="kt_content">
-					<!--begin::Entry-->
 					<div class="d-flex flex-column-fluid">
-						<!--begin::Container-->
 						<div class="container">
-							<!--begin::<?= set_e($page['title']) ?>-->
-							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=1" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=2" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-leads.css?v=1" rel="stylesheet" type="text/css" />
-							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=1" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=6" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-media.css?v=1" rel="stylesheet" type="text/css" />
-							<link href="<?= BASE_URL ?>assets/css/dre-webpages.css?v=3" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-webpages.css?v=4" rel="stylesheet" type="text/css" />
 
 							<div class="dre-dash dre-leads dre-projects dre-media dre-webpages">
 
-								<!-- Title, numbers, main actions -->
+								<!-- Header -->
 								<div class="dre-glass dre-glass-dark dre-hero dre-leads-hero">
 									<div>
-										<h1><?= set_e($page['title']) ?></h1>
-										<p><?= set_e($page['blurb']) ?></p>
+										<h1>Home page hero</h1>
+										<p>Manage Desktop View &amp; Mobile View independently with Preloader Image, Video, and Background Image.</p>
 									</div>
 									<div class="dre-leads-stats">
-										<div><strong><?= $stat['live'] ?></strong><span>Live</span></div>
-										<div><strong><?= $stat['hidden'] ?></strong><span>Hidden</span></div>
-										<div><strong><?= $stat['used'] ?></strong><span>On the home page</span></div>
+										<div>
+											<strong><?= $desktop['is_active'] ? ucfirst($desktop['mode']) : 'Hidden' ?></strong>
+											<span>Desktop View</span>
+										</div>
+										<div>
+											<strong><?= $mobile['is_active'] ? ucfirst($mobile['mode']) : 'Desktop Fallback' ?></strong>
+											<span>Mobile View</span>
+										</div>
 									</div>
 									<div class="dre-actions">
-										<a class="dre-primary" href="<?= set_e($self) ?>#wpForm"><i class="bi bi-plus-lg"></i> <?= set_e($page['add_label']) ?></a>
-										<a href="<?= set_e(BASE_URL_HOME) ?>" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> View the home page</a>
+										<a class="dre-primary" href="<?= set_e(BASE_URL_HOME) ?>" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> View home page</a>
 									</div>
 								</div>
 
-								<div class="dre-leads-notice dre-site-note" role="note"><i class="bi bi-info-circle"></i> <?= set_e($page['how']) ?></div>
+								<div class="dre-leads-notice dre-site-note" role="note">
+									<i class="bi bi-info-circle"></i>
+									<span>
+										<strong>Preloader Image</strong> renders instantly on first paint &amp; as video poster.
+										<strong>Video</strong> plays when Display Mode is <em>Video</em>; <strong>Image</strong> shows when Display Mode is <em>Image</em>.
+										When Mobile View is turned off, phones automatically inherit Desktop View.
+									</span>
+								</div>
 
 								<?php if ($notice !== ''): ?>
 									<div class="dre-leads-notice" role="status" id="wpNotice"><i class="bi bi-check-circle"></i> <?= set_e($notice) ?></div>
@@ -483,110 +550,185 @@ $notice = $notices[$done] ?? '';
 									</div>
 								<?php endif; ?>
 
-								<!-- What is there now -->
-								<div class="dre-glass dre-leads-list">
-									<div class="dre-h">
-										<h3><?= count($rows) ?> <?= set_e(count($rows) === 1 ? $page['one'] : $page['many']) ?> <small>In the order the home page reads them</small></h3>
-									</div>
-									<?php if (!$rows): ?>
-										<div class="dre-empty"><i class="bi bi-images" style="font-size: 2rem;"></i><br>Nothing here yet. Add the first one below.</div>
-									<?php else: ?>
-										<div class="dre-media-grid dre-wp-grid">
-											<?php foreach ($rows as $row):
-												$id = (int) $row['id'];
-												$is_live = (int) $row['is_active'] === 1;
-												$path = trim((string) $row[$page['path_col']]);
-												$url = BASE_URL . $media_root . implode('/', array_map('rawurlencode', explode('/', $path)));
-												$is_video = $row[$page['type_col']] === 'video';
-												$size = $path !== '' && is_file($media_root . $path) ? filesize($media_root . $path) : 0;
-											?>
-												<div class="dre-media-card<?= $is_live ? '' : ' is-hidden' ?><?= $edit_id === $id ? ' is-editing' : '' ?>">
-													<div class="dre-media-frame">
-														<?php if ($is_video): ?>
-															<video src="<?= set_e($url) ?>#t=0.5" muted playsinline preload="metadata" controls></video>
-														<?php else: ?>
-															<a href="<?= set_e($url) ?>" target="_blank" rel="noopener" title="Open the picture"><img src="<?= set_e($url) ?>" alt="" loading="lazy" onerror="this.closest('.dre-media-card').classList.add('is-broken')"></a>
+								<!-- Dual Desktop & Mobile View Cards -->
+								<div class="dre-hero-views">
+									<?php foreach ([
+										['key' => 'desktop', 'title' => 'Desktop View', 'icon' => 'bi-display', 'subtitle' => 'Screens wider than 768px (laptops & monitors)', 'data' => $desktop],
+										['key' => 'mobile', 'title' => 'Mobile View', 'icon' => 'bi-phone', 'subtitle' => 'Screens up to 768px (optional override; falls back to Desktop)', 'data' => $mobile],
+									] as $view):
+										$vkey = $view['key'];
+										$vd = $view['data'];
+										$pre_url = hero_media_url($vd['preloader'], $media_root);
+										$vid_url = hero_media_url($vd['video'], $media_root);
+										$img_url = hero_media_url($vd['image'], $media_root);
+										$vid_bytes = $vd['video'] !== '' && is_file($media_root . $vd['video']) ? filesize($media_root . $vd['video']) : 0;
+										$pre_bytes = $vd['preloader'] !== '' && is_file($media_root . $vd['preloader']) ? filesize($media_root . $vd['preloader']) : 0;
+										$img_bytes = $vd['image'] !== '' && is_file($media_root . $vd['image']) ? filesize($media_root . $vd['image']) : 0;
+									?>
+										<form method="post" action="<?= set_e($self) ?>" enctype="multipart/form-data" class="dre-glass dre-hero-view-card" data-view-form="<?= set_e($vkey) ?>">
+											<input type="hidden" name="csrf" value="<?= set_e($_SESSION['admin_csrf']) ?>">
+											<input type="hidden" name="wp_action" value="save_view">
+											<input type="hidden" name="screen" value="<?= set_e($vkey) ?>">
+											<input type="hidden" name="id" value="<?= (int) $vd['id'] ?>">
+
+											<div class="dre-hv-head">
+												<div class="dre-hv-title">
+													<span class="dre-hv-ico"><i class="bi <?= set_e($view['icon']) ?>"></i></span>
+													<div>
+														<h3><?= set_e($view['title']) ?></h3>
+														<small><?= set_e($view['subtitle']) ?></small>
+													</div>
+												</div>
+												<span class="dre-pill <?= $vd['is_active'] ? 'dre-pill-good' : '' ?>">
+													<?= $vd['is_active'] ? 'Live · ' . ucfirst($vd['mode']) : ($vkey === 'mobile' ? 'Inherits Desktop' : 'Hidden') ?>
+												</span>
+											</div>
+
+											<div class="dre-hv-controls">
+												<div class="dre-hv-mode" role="radiogroup" aria-label="<?= set_e($view['title']) ?> display mode">
+													<span>Display Mode</span>
+													<div class="dre-hv-mode-pills">
+														<label>
+															<input type="radio" name="media_type" value="video" <?= $vd['mode'] === 'video' ? 'checked' : '' ?>>
+															<span><i class="bi bi-camera-video"></i> Video</span>
+														</label>
+														<label>
+															<input type="radio" name="media_type" value="image" <?= $vd['mode'] === 'image' ? 'checked' : '' ?>>
+															<span><i class="bi bi-image"></i> Image</span>
+														</label>
+													</div>
+												</div>
+												<label class="dre-proj-check dre-hv-active">
+													<input type="checkbox" name="is_active" value="1" <?= $vd['is_active'] ? 'checked' : '' ?>>
+													<span>Enable <?= set_e($view['title']) ?></span>
+												</label>
+											</div>
+
+											<div class="dre-hv-slots">
+												<!-- 1. Preloader Image -->
+												<div class="dre-hv-slot">
+													<div class="dre-hv-slot-top">
+														<strong><i class="bi bi-lightning-charge"></i> 1. Preloader Image</strong>
+														<?php if ($pre_bytes > 0): ?>
+															<small><?= number_format($pre_bytes / 1024) ?> KB</small>
 														<?php endif; ?>
-														<i class="bi bi-image dre-media-broken" aria-hidden="true"></i>
-														<?php if (!$is_live): ?><span class="dre-pill dre-pill-bad">Hidden</span><?php endif; ?>
+													</div>
+													<div class="dre-hv-preview" data-slot-preview>
+														<?php if ($pre_url !== ''): ?>
+															<img src="<?= set_e($pre_url) ?>" alt="<?= set_e($view['title']) ?> Preloader">
+														<?php else: ?>
+															<div class="dre-hv-empty"><i class="bi bi-image"></i><span>No preloader image</span></div>
+														<?php endif; ?>
+													</div>
+													<input type="file" name="preloader_file" accept="image/jpeg,image/png,image/webp,image/gif" class="dre-hv-file" data-preview-type="image">
+													<small class="dre-hv-help">Preloaded in &lt;head&gt; &amp; shown while video loads (JPG/PNG/WEBP, max 5 MB).</small>
+													<?php if ($vd['preloader'] !== ''): ?>
+														<label class="dre-hv-remove"><input type="checkbox" name="remove_preloader" value="1"> Remove preloader image</label>
+													<?php endif; ?>
+												</div>
+
+												<!-- 2. Video -->
+												<div class="dre-hv-slot<?= $vd['mode'] === 'video' ? ' is-selected' : '' ?>" data-mode-slot="video">
+													<div class="dre-hv-slot-top">
+														<strong><i class="bi bi-camera-video"></i> 2. Video</strong>
+														<?php if ($vid_bytes > 0): ?>
+															<small class="<?= $vid_bytes > HERO_HEAVY_BYTES ? 'dre-wp-warn' : '' ?>">
+																<?= $vid_bytes >= 1048576 ? number_format($vid_bytes / 1048576, 1) . ' MB' : number_format($vid_bytes / 1024) . ' KB' ?>
+															</small>
+														<?php endif; ?>
+													</div>
+													<div class="dre-hv-preview" data-slot-preview>
+														<?php if ($vid_url !== ''): ?>
+															<video src="<?= set_e($vid_url) ?>#t=0.5" muted playsinline preload="metadata" controls></video>
+														<?php else: ?>
+															<div class="dre-hv-empty"><i class="bi bi-film"></i><span>No video uploaded</span></div>
+														<?php endif; ?>
+													</div>
+													<input type="file" name="video_file" accept="video/mp4,video/webm" class="dre-hv-file" data-preview-type="video">
+													<small class="dre-hv-help">MP4 or WEBM up to 32 MB (under 8 MB recommended).</small>
+													<?php if ($vd['video'] !== ''): ?>
+														<label class="dre-hv-remove"><input type="checkbox" name="remove_video" value="1"> Remove video</label>
+													<?php endif; ?>
+												</div>
+
+												<!-- 3. Image -->
+												<div class="dre-hv-slot<?= $vd['mode'] === 'image' ? ' is-selected' : '' ?>" data-mode-slot="image">
+													<div class="dre-hv-slot-top">
+														<strong><i class="bi bi-card-image"></i> 3. Image</strong>
+														<?php if ($img_bytes > 0): ?>
+															<small><?= number_format($img_bytes / 1024) ?> KB</small>
+														<?php endif; ?>
+													</div>
+													<div class="dre-hv-preview" data-slot-preview>
+														<?php if ($img_url !== ''): ?>
+															<img src="<?= set_e($img_url) ?>" alt="<?= set_e($view['title']) ?> Background Image">
+														<?php else: ?>
+															<div class="dre-hv-empty"><i class="bi bi-card-image"></i><span>No background image</span></div>
+														<?php endif; ?>
+													</div>
+													<input type="file" name="image_file" accept="image/jpeg,image/png,image/webp,image/gif" class="dre-hv-file" data-preview-type="image">
+													<small class="dre-hv-help">Shown as the hero background when Display Mode is set to Image (max 5 MB).</small>
+													<?php if ($vd['image'] !== ''): ?>
+														<label class="dre-hv-remove"><input type="checkbox" name="remove_image" value="1"> Remove image</label>
+													<?php endif; ?>
+												</div>
+											</div>
+
+											<div class="dre-hv-foot">
+												<label class="dre-hv-note">
+													<span>Reference note (optional)</span>
+													<input type="text" name="title" value="<?= set_e($vd['title']) ?>" maxlength="200" placeholder="<?= $vkey === 'desktop' ? 'e.g. Desktop skyline drone hero' : 'e.g. Mobile vertical showcase' ?>">
+												</label>
+												<button type="submit" class="dre-btn dre-btn-main"><i class="bi bi-check2"></i> Save <?= set_e($view['title']) ?></button>
+											</div>
+										</form>
+									<?php endforeach; ?>
+								</div>
+
+								<?php if ($extra_rows): ?>
+									<!-- Legacy / extra saved rows if any exist -->
+									<div class="dre-glass dre-leads-list">
+										<div class="dre-h">
+											<h3>Other saved hero items <small><?= count($extra_rows) ?> older or tablet items</small></h3>
+										</div>
+										<div class="dre-media-grid dre-wp-grid">
+											<?php foreach ($extra_rows as $er):
+												$er_id = (int) $er['id'];
+												$er_res = hero_resolve_row($er, $media_root);
+												$er_live = $er_res['is_active'];
+												$er_path = $er_res['mode'] === 'video' ? $er_res['video'] : ($er_res['image'] ?: $er_res['preloader']);
+												$er_url = hero_media_url($er_path, $media_root);
+											?>
+												<div class="dre-media-card<?= $er_live ? '' : ' is-hidden' ?>">
+													<div class="dre-media-frame">
+														<?php if ($er_res['mode'] === 'video' && $er_url !== ''): ?>
+															<video src="<?= set_e($er_url) ?>#t=0.5" muted playsinline preload="metadata" controls></video>
+														<?php elseif ($er_url !== ''): ?>
+															<img src="<?= set_e($er_url) ?>" alt="" loading="lazy">
+														<?php endif; ?>
+														<?php if (!$er_live): ?><span class="dre-pill dre-pill-bad">Hidden</span><?php endif; ?>
 													</div>
 													<div class="dre-wp-info">
-														<strong><?= set_e($page['key'] === 'hero' ? ucfirst((string) $row['img_screen_size']) . ' · ' . ($is_video ? 'Video' : 'Picture') : ('Position ' . (int) $row[$page['order_col']])) ?></strong>
-														<?php if (isset($in_use[$id])): ?>
-															<span class="dre-pill dre-pill-good"><?= set_e($in_use[$id]) ?></span>
-														<?php elseif ($is_live): ?>
-															<span class="dre-pill"><?= set_e($page['unused_label']) ?></span>
-														<?php endif; ?>
-														<?php if ($page['key'] === 'insta' && trim((string) $row['instagram_url']) !== ''): ?>
-															<a href="<?= set_e($row['instagram_url']) ?>" target="_blank" rel="noopener noreferrer" class="dre-wp-link"><i class="bi bi-instagram"></i> Open the post</a>
-														<?php elseif ($page['key'] === 'insta'): ?>
-															<span class="dre-wp-warn"><i class="bi bi-exclamation-triangle"></i> No post link</span>
-														<?php endif; ?>
-														<?php if ($size > 0): ?>
-															<small class="<?= $size > $page['heavy'] ? 'dre-wp-warn' : '' ?>"><?= $size >= 1048576 ? number_format($size / 1048576, 1) . ' MB' : number_format($size / 1024) . ' KB' ?><?= $size > $page['heavy'] ? ' · a large file' : '' ?></small>
-														<?php elseif ($path !== ''): ?>
-															<small class="dre-wp-warn">The file is missing on the server</small>
-														<?php endif; ?>
+														<strong><?= set_e(ucfirst($er_res['screen']) . ' · ' . ucfirst($er_res['mode'])) ?></strong>
+														<?php if ($er_res['title'] !== ''): ?><small><?= set_e($er_res['title']) ?></small><?php endif; ?>
 													</div>
 													<div class="dre-media-actions">
-														<a class="dre-icon-btn" href="<?= set_e($self) ?>?edit=<?= $id ?>#wpForm" title="Edit" aria-label="Edit"><i class="bi bi-pencil"></i></a>
 														<form method="post" action="<?= set_e($self) ?>">
 															<input type="hidden" name="csrf" value="<?= set_e($_SESSION['admin_csrf']) ?>">
-															<input type="hidden" name="id" value="<?= $id ?>">
-															<button type="submit" name="wp_action" value="toggle" class="dre-icon-btn" title="<?= $is_live ? 'Hide from the website' : 'Show on the website' ?>" aria-label="<?= $is_live ? 'Hide from the website' : 'Show on the website' ?>"><i class="bi <?= $is_live ? 'bi-eye-slash' : 'bi-eye' ?>"></i></button>
-															<button type="submit" name="wp_action" value="delete" class="dre-icon-btn dre-media-delete" title="Delete" aria-label="Delete" data-confirm="Delete this <?= set_e($page['one']) ?> and its file? This cannot be undone."><i class="bi bi-trash"></i></button>
+															<input type="hidden" name="id" value="<?= $er_id ?>">
+															<button type="submit" name="wp_action" value="toggle" class="dre-icon-btn" title="<?= $er_live ? 'Hide' : 'Show' ?>"><i class="bi <?= $er_live ? 'bi-eye-slash' : 'bi-eye' ?>"></i></button>
+															<button type="submit" name="wp_action" value="delete" class="dre-icon-btn dre-media-delete" title="Delete" data-confirm="Delete this hero item and its files?"><i class="bi bi-trash"></i></button>
 														</form>
 													</div>
 												</div>
 											<?php endforeach; ?>
 										</div>
-									<?php endif; ?>
-								</div>
+									</div>
+								<?php endif; ?>
 
-								<!-- Add one, or change the one chosen above -->
-								<form method="post" action="<?= set_e($self) ?><?= $editing ? '?edit=' . (int) $editing['id'] : '' ?>#wpForm" enctype="multipart/form-data" class="dre-glass dre-wp-form" id="wpForm">
-									<input type="hidden" name="csrf" value="<?= set_e($_SESSION['admin_csrf']) ?>">
-									<input type="hidden" name="wp_action" value="save">
-									<input type="hidden" name="id" value="<?= $editing ? (int) $editing['id'] : 0 ?>">
-									<div class="dre-h">
-										<h3><i class="bi <?= $editing ? 'bi-pencil' : 'bi-plus-circle' ?>"></i> <?= $editing ? 'Change this ' . set_e($page['one']) : set_e($page['add_label']) ?></h3>
-										<?php if ($editing): ?><a class="dre-btn" href="<?= set_e($self) ?>#wpForm">Add a new one instead</a><?php endif; ?>
-									</div>
-									<div class="dre-wp-fields">
-										<label class="dre-wp-file">
-											<span><?= set_e($page['file_label']) ?><?= $editing ? '' : ' *' ?></span>
-											<input type="file" name="media_file" id="wpFile" accept="<?= set_e($page['accept']) ?>"<?= $editing ? '' : ' required' ?>>
-											<small><?= set_e($page['file_help']) ?><?= $editing ? ' Leave empty to keep the current file.' : '' ?></small>
-											<span class="dre-wp-preview" id="wpPreview" hidden></span>
-										</label>
-										<?php foreach ($page['fields'] as $name => $field): ?>
-											<label>
-												<span><?= set_e($field['label']) ?><?= !empty($field['required']) ? ' *' : '' ?></span>
-												<?php if ($field['type'] === 'choice'): ?>
-													<select name="<?= set_e($name) ?>">
-														<?php foreach ($field['choices'] as $value => $label): ?>
-															<option value="<?= set_e($value) ?>" <?= $values[$name] === (string) $value ? 'selected' : '' ?>><?= set_e($label) ?></option>
-														<?php endforeach; ?>
-													</select>
-												<?php elseif ($field['type'] === 'textarea'): ?>
-													<textarea name="<?= set_e($name) ?>" rows="3" maxlength="<?= (int) $field['max'] ?>"><?= set_e($values[$name]) ?></textarea>
-												<?php else: ?>
-													<input type="<?= $field['type'] === 'number' ? 'number' : ($field['type'] === 'link' ? 'url' : 'text') ?>" name="<?= set_e($name) ?>" value="<?= set_e($values[$name]) ?>"<?= $field['type'] === 'number' ? ' min="0" step="1"' : ' maxlength="' . (int) ($field['max'] ?? 500) . '"' ?> placeholder="<?= set_e($field['placeholder'] ?? '') ?>" autocomplete="off"<?= !empty($field['required']) ? ' required' : '' ?>>
-												<?php endif; ?>
-												<?php if (!empty($field['help'])): ?><small><?= set_e($field['help']) ?></small><?php endif; ?>
-											</label>
-										<?php endforeach; ?>
-										<label class="dre-proj-check dre-wp-live"><input type="checkbox" name="is_active" value="1" <?= $values['is_active'] === '1' ? 'checked' : '' ?>> Show on the website</label>
-									</div>
-									<div class="dre-wp-buttons">
-										<button type="submit" class="dre-btn dre-btn-main"><i class="bi bi-check2"></i> <?= $editing ? 'Save changes' : 'Add' ?></button>
-										<?php if ($editing): ?><a class="dre-btn" href="<?= set_e($self) ?>">Cancel</a><?php endif; ?>
-									</div>
-								</form>
 							</div>
 
 							<script>
-								// Small helpers of this page: confirm before deleting, preview the chosen file, tidy the address bar.
 								(function () {
 									document.querySelectorAll('[data-confirm]').forEach(function (button) {
 										button.addEventListener('click', function (event) {
@@ -596,55 +738,46 @@ $notice = $notices[$done] ?? '';
 										});
 									});
 
-									var input = document.getElementById('wpFile');
-									var preview = document.getElementById('wpPreview');
-									var heavy = <?= (int) $page['heavy'] ?>;
-									if (input && preview) {
+									document.querySelectorAll('[data-view-form]').forEach(function (form) {
+										var radios = form.querySelectorAll('input[name="media_type"]');
+										var updateModeHighlight = function () {
+											var checked = form.querySelector('input[name="media_type"]:checked');
+											var mode = checked ? checked.value : 'video';
+											form.querySelectorAll('[data-mode-slot]').forEach(function (slot) {
+												slot.classList.toggle('is-selected', slot.getAttribute('data-mode-slot') === mode);
+											});
+										};
+										radios.forEach(function (r) { r.addEventListener('change', updateModeHighlight); });
+										updateModeHighlight();
+									});
+
+									document.querySelectorAll('.dre-hv-file').forEach(function (input) {
 										input.addEventListener('change', function () {
-											preview.textContent = '';
-											preview.hidden = true;
 											var file = input.files && input.files[0];
-											if (!file) {
-												return;
+											if (!file) return;
+											var slot = input.closest('.dre-hv-slot');
+											var box = slot && slot.querySelector('[data-slot-preview]');
+											if (!box) return;
+											box.innerHTML = '';
+											var el = document.createElement(input.getAttribute('data-preview-type') === 'video' ? 'video' : 'img');
+											el.src = URL.createObjectURL(file);
+											if (el.tagName === 'VIDEO') {
+												el.muted = true;
+												el.controls = true;
+												el.playsInline = true;
 											}
-											var media = document.createElement(file.type.indexOf('video/') === 0 ? 'video' : 'img');
-											media.src = URL.createObjectURL(file);
-											if (media.tagName === 'VIDEO') {
-												media.muted = true;
-												media.controls = true;
-											}
-											var note = document.createElement('em');
-											var megabytes = file.size / 1048576;
-											note.textContent = file.name + ' · ' + (megabytes >= 1 ? megabytes.toFixed(1) + ' MB' : Math.round(file.size / 1024) + ' KB') + (file.size > heavy ? ' · a large file: it will slow the home page down' : '');
-											if (file.size > heavy) {
-												note.className = 'dre-wp-warn';
-											}
-											preview.appendChild(media);
-											preview.appendChild(note);
-											preview.hidden = false;
+											box.appendChild(el);
 										});
-									}
+									});
 
 									if (window.history.replaceState && /[?&]done=/.test(window.location.search)) {
 										window.history.replaceState(null, '', window.location.pathname);
 									}
 								})();
 							</script>
-							<!--end::<?= set_e($page['title']) ?>-->
-
 
 						</div>
-						<!--end::Container-->
 					</div>
-					<!--end::Entry-->
 				</div>
-				<!--end::Content-->
 
-				<?php
-				include('includes/footer-inner.php');
-				?>
-
-
-<?php
-// Don't add extra closing tags
-?>
+				<?php include('includes/footer-inner.php'); ?>

@@ -28,8 +28,6 @@
     /* Crisp frosted card surface */
     .dre-glass {
         position: relative;
-        display: flex;
-        flex-direction: column;
         height: 100%;
         padding: 20px 22px;
         border-radius: 18px;
@@ -91,6 +89,7 @@
 
     /* Greeting */
     .dre-hero {
+        display: flex;
         height: auto;
         flex-direction: row;
         flex-wrap: wrap;
@@ -472,6 +471,11 @@
         .dre-bar-num {
             display: none;
         }
+    }
+    /* Equal-height dashboard cards only inside .dre-home so footer links pin to the bottom */
+    .dre-home .dre-glass:not(.dre-hero):not(.dre-tile) {
+        display: flex;
+        flex-direction: column;
     }
     /* Dashboard home page only (.dre-home): clickable number tiles and small-screen layout. */
     .dre-dash a.dre-tile {

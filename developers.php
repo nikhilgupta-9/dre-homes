@@ -16,6 +16,13 @@ $page = [
   'active' => 'developers',
   'css' => ['assets/css/suggest.css', 'assets/css/pages/developers.css'],
   'js' => ['assets/js/suggest.js'],
+  'font_awesome' => false,
+  'jquery' => false,
+  'defer_css' => true,
+  'lazy_intl_tel_input' => true,
+  'gtm_after_interaction' => true,
+  'gtm_interaction_fallback' => true,
+  'preload_image' => $data['hero_bg'],
 ];
 
 include('common/header.php');
@@ -63,7 +70,7 @@ include('common/header.php');
             <div class="tx">
               <small>Exclusive Sales Partner</small>
               <?php if (!empty($ep['logo'])): ?>
-                <img src="<?= htmlspecialchars($ep['logo']) ?>" alt="<?= htmlspecialchars($ep['name']) ?>" />
+                <img src="<?= htmlspecialchars($ep['logo']) ?>" alt="<?= htmlspecialchars($ep['name']) ?>" width="<?= (int) ($ep['logo_dimensions']['width'] ?? 260) ?>" height="<?= (int) ($ep['logo_dimensions']['height'] ?? 70) ?>" loading="lazy" decoding="async" />
               <?php endif; ?>
               <h3><?= htmlspecialchars($ep['name']) ?></h3>
               <p><?= htmlspecialchars($ep['desc']) ?></p>
@@ -114,6 +121,7 @@ include('common/header.php');
           data-l="<?= htmlspecialchars($d['letter']) ?>">
           <div class="dv-logo">
             <img src="<?= htmlspecialchars($d['logo']) ?>" alt="<?= htmlspecialchars($d['name']) ?> logo"
+              width="<?= (int) ($d['logo_dimensions']['width'] ?? 260) ?>" height="<?= (int) ($d['logo_dimensions']['height'] ?? 90) ?>"
               loading="lazy" decoding="async" />
           </div>
           <div class="dv-b">

@@ -29,8 +29,7 @@ if (!$property) {
         exit;
     }
     // Unknown or unpublished project: back to ready to move in listing
-    header('Location: ' . BASE_URL . 'ready-to-move-in', true, 302);
-    exit;
+    property_redirect_nocache(BASE_URL . 'ready-to-move-in', 302);
 }
 
 // 3. SEO: the project's own meta fields (Admin > Manage Projects > SEO); header falls back to photos[0] as og:image
@@ -39,7 +38,7 @@ $page = [
     'active' => 'properties',
     'title' => $property['name'] . ' | DRE Homes',
     'description' => $property['meta']['meta_description'],
-    'css' => ['assets/css/pages/ready-to-move-in-single.css'],
+    'css' => ['assets/css/pages/ready-to-move-in-single.css?v=2'],
 ];
 
 include('common/header.php');

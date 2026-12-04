@@ -31,8 +31,7 @@
           exit;
       }
       // Unknown or unpublished project: back to rent properties listing
-      header('Location: ' . BASE_URL . 'rent-property', true, 302);
-      exit;
+      property_redirect_nocache(BASE_URL . 'rent-property', 302);
   }
 
   // 3. SEO: the project's own meta fields (Admin > Manage Rent Projects > SEO); header falls back to photos[0] as og:image
@@ -41,7 +40,7 @@
       'active' => 'properties',
       'title' => $property['name'] . ' | Rent | DRE Homes',
       'description' => $property['clean_intro'],
-      'css' => ['assets/css/pages/rent-property-single.css'],
+      'css' => ['assets/css/pages/rent-property-single.css?v=2'],
   ];
 
   include('common/header.php');

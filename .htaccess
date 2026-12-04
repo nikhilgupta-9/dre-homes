@@ -22,10 +22,10 @@
   ExpiresByType font/woff2 "access plus 1 year"
   ExpiresByType font/woff "access plus 1 year"
   ExpiresByType font/ttf "access plus 1 year"
-  ExpiresByType text/css "access plus 1 week"
-  ExpiresByType application/javascript "access plus 1 week"
-  ExpiresByType application/x-javascript "access plus 1 week"
-  ExpiresByType text/javascript "access plus 1 week"
+  ExpiresByType text/css "access plus 1 month"
+  ExpiresByType application/javascript "access plus 1 month"
+  ExpiresByType application/x-javascript "access plus 1 month"
+  ExpiresByType text/javascript "access plus 1 month"
 </IfModule>
 
 <IfModule mod_headers.c>
@@ -33,9 +33,9 @@
   <FilesMatch "\.(ico|jpe?g|png|gif|webp|svg|mp4|webm|woff2?|ttf|eot)$">
     Header set Cache-Control "max-age=2592000, public"
   </FilesMatch>
-  # 1 Week caching for stylesheets and scripts
+  # 1 Month caching for stylesheets and scripts (versioned via ?v=)
   <FilesMatch "\.(css|js)$">
-    Header set Cache-Control "max-age=604800, public"
+    Header set Cache-Control "max-age=2592000, public"
   </FilesMatch>
 </IfModule>
 

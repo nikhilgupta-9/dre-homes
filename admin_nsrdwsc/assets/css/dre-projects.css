@@ -31,8 +31,10 @@
 /* Filter bar: one compact row, with the rest tucked behind "More filters". */
 .dre-proj-filter {
     display: flex;
+    flex-direction: row;
     flex-wrap: wrap;
     align-items: flex-end;
+    height: auto;
     gap: 10px;
     padding: 12px 16px;
 }
@@ -51,6 +53,10 @@
 .dre-proj-filter .dre-leads-search {
     flex: 1 1 220px;
     min-width: 180px;
+}
+.dre-proj-filter .dre-leads-search i {
+    bottom: 9px;
+    font-size: 0.9rem;
 }
 .dre-proj-filter .dre-pf-main {
     flex: 1 1 150px;
@@ -90,13 +96,18 @@
 }
 
 /* "More filters" row: hidden until the filter bar is opened. */
-.dre-proj-filter .dre-pf-adv {
+.dre-proj-filter .dre-pf-adv,
+.dre-proj-filter .dre-pf-adv.dre-proj-check {
     display: none;
     flex: 1 1 150px;
     min-width: 130px;
 }
 .dre-proj-filter.is-open .dre-pf-adv {
     display: block;
+}
+.dre-proj-filter.is-open .dre-pf-adv.dre-proj-check {
+    display: flex;
+    flex: none;
 }
 .dre-proj-filter.is-open::after {
     content: '';

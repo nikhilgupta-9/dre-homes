@@ -1,10 +1,23 @@
 <?php
 include('db/config.php');
-$det=$_GET['detail'];
-$meta_tags=select_row('tbl_service_section','serv_sec_slug="'.$det.'" and is_active=1');
-include('common/header.php');
-$row=select_row('tbl_service_section','serv_sec_slug="'.$det.'" and is_active=1');
+$det = $_GET['detail'] ?? '';
 
+// Slugs that already have their own dedicated top-level page (e.g. relocation-service.php)
+// must not also be reachable via this generic /services/<slug> route — that's duplicate
+// content under two URLs. Send those straight to the canonical page instead.
+if ($det !== '' && preg_match('/^[A-Za-z0-9-]+$/', $det) && is_file(__DIR__ . '/' . $det . '.php') && $det !== 'services') {
+    header('Location: ' . BASE_URL . $det, true, 301);
+    exit;
+}
+
+$row = db_row('SELECT * FROM tbl_service_section WHERE serv_sec_slug = ? AND is_active = 1', [$det]);
+if (!$row) {
+    http_response_code(404);
+    include('404.php');
+    exit;
+}
+$meta_tags = $row;
+include('common/header.php');
 ?>
     <!--warpper-->
     <div class="wrapper">

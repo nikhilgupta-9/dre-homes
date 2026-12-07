@@ -30,8 +30,14 @@
           header('Location: ' . BASE_URL . 'ready-to-move-in/' . rawurlencode($slug), true, 301);
           exit;
       }
-      // Unknown or unpublished project: back to rent properties listing
-      property_redirect_nocache(BASE_URL . 'rent-property', 302);
+      // Genuinely unknown slug (not just moved to another listing type): a real 404.
+      http_response_code(404);
+      if (is_file(__DIR__ . '/404.php')) {
+          include __DIR__ . '/404.php';
+      } else {
+          echo '<h1>Property Not Found</h1>';
+      }
+      exit;
   }
 
   // 3. SEO: the project's own meta fields (Admin > Manage Rent Projects > SEO); header falls back to photos[0] as og:image

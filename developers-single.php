@@ -19,7 +19,12 @@
     $data = get_single_developer_data($slug);
 
     if (!$data) {
-      header('Location: ' . page_link('developers'));
+      http_response_code(404);
+      if (is_file(__DIR__ . '/404.php')) {
+        include __DIR__ . '/404.php';
+      } else {
+        echo '<h1>Developer Not Found</h1>';
+      }
       exit;
     }
 

@@ -26,11 +26,17 @@ if (!$property) {
     header('Location: ' . BASE_URL . 'ready-to-move-in/' . rawurlencode($slug), true, 301);
     exit;
   }
-  // Unknown or unpublished project: back to the list (never cache temporary redirects)
-  property_redirect_nocache(BASE_URL . 'offplan-properties', 302);
+  // Genuinely unknown slug (not just moved to another listing type): a real 404, not a
+  // soft redirect to the listing page — see rule.md and db/functions.php's http_response_code() note.
+  http_response_code(404);
+  if (is_file(__DIR__ . '/404.php')) {
+    include __DIR__ . '/404.php';
+  } else {
+    echo '<h1>Property Not Found</h1>';
+  }
+  exit;
 }
 
-$faq_db = db_query('')
 
 // SEO: the project's own meta fields (Admin > Projects > SEO); the header falls back to the thumbnail as og:image
 $meta_tags = $property['meta'];

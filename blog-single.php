@@ -5,7 +5,12 @@ $slug = $_GET['detail'] ?? ($_GET['slug'] ?? ($_GET['id'] ?? ''));
 $data = get_single_blog_data($slug);
 
 if (empty($data)) {
-  header("Location: " . BASE_URL . "blogs", true, 301);
+  http_response_code(404);
+  if (is_file(__DIR__ . '/404.php')) {
+    include __DIR__ . '/404.php';
+  } else {
+    echo '<h1>Blog Not Found</h1>';
+  }
   exit;
 }
 

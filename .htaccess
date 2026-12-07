@@ -135,8 +135,11 @@ RewriteRule ^(community|property|buy-property|rent-property|international-proper
 
 
 
-# Set a custom 404 error page
-ErrorDocument 404 https://drehomes.com/404
+# A custom 404 page is served by the catch-all RewriteRule at the bottom of this file
+# (routes to 404.php internally). ErrorDocument is intentionally NOT set to an absolute
+# URL here: per Apache's docs, an absolute ErrorDocument target forces a 302 redirect to
+# that URL instead of serving content locally — on this environment it was redirecting
+# every unmatched request to https://drehomes.com/404 with the wrong status code.
 
 RewriteRule   ^404?$   404.php  [NC]
 RewriteRule   ^404/?$   404.php  [NC]
@@ -193,6 +196,7 @@ RewriteRule   ^communities?$   communities.php  [NC]
 RewriteRule   ^communities/?$   communities.php  [NC]
 
 RewriteRule   ^community/(.*)?$   community-single.php?detail=$1  [L]
+RewriteRule   ^communities/(.*)?$   community-single.php?detail=$1  [L]
 RewriteRule   ^community-palm-jumeirah(\.html)?$   community/palm-jumeirah  [R=301,L,NC]
 RewriteRule   ^community-single(\.html)?$   community/palm-jumeirah  [R=301,L,NC]
 
@@ -312,6 +316,12 @@ RewriteRule   ^message-from-co-founder-and-ceo/?$  founders-note-ceo.php  [NC,L]
 RewriteRule   ^message-from-managing-partner?$   message-from-managing-partner.php  [NC]
 RewriteRule   ^message-from-managing-partner/?$  message-from-managing-partner.php  [NC]
 
+# A slug under /services/<slug> that already has its own dedicated top-level page
+# (e.g. /bank-account-opening) must not also be reachable via /services/<slug> — that's
+# duplicate content under two URLs. Send it straight to the canonical page instead.
+RewriteCond %{DOCUMENT_ROOT}/$1.php -f
+RewriteRule ^services/([A-Za-z0-9-]+)/?$ /$1 [R=301,L,NC]
+
 RewriteRule   ^services/(.*)?$   services.php?detail=$1  [L]
 
 RewriteRule   ^privacy-policy\.html$   privacy-policy  [R=301,L,NC]
@@ -330,6 +340,14 @@ RewriteRule   ^dre-brand-video/?$   dre-brand-video.php  [NC]
 
 RewriteRule   ^dubai-evolution?$   dubai-evolution.php  [NC]
 RewriteRule   ^dubai-evolution/?$   dubai-evolution.php  [NC]
+
+# Catch-all: nothing above matched and the request isn't a real file/directory, so it's
+# a genuinely unknown URL. Route it internally to 404.php (keeps the original address bar
+# URL, sets a real 404 status itself — see 404.php) instead of letting Apache's default
+# 404 or the old external ErrorDocument redirect take over.
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteRule ^ 404.php [L]
 
 <Files 403.shtml>
 order allow,deny

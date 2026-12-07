@@ -1,0 +1,106 @@
+/* 404 page. Builds on main.css's .glass / .gold-text / .btn-gold / .btn-glass / .wrap
+   and the global .ambient background — nothing here redefines the brand tokens. */
+
+.nf-hero {
+  padding: clamp(120px, 22vh, 200px) 0 70px;
+  text-align: center;
+}
+.nf-hero .wrap {
+  max-width: 760px;
+}
+.nf-hero .eyebrow {
+  justify-content: center;
+}
+.nf-hero .eyebrow::before {
+  display: none;
+}
+.nf-code {
+  font-family: var(--font);
+  font-weight: 200;
+  font-size: clamp(88px, 22vw, 180px);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  margin: 6px 0 4px;
+}
+.nf-hero h1 {
+  font-size: clamp(26px, 4vw, 40px);
+  margin: 0 0 14px;
+}
+.nf-hero .sub {
+  max-width: 540px;
+  margin: 0 auto 28px;
+}
+.nf-hero .story-cta {
+  justify-content: center;
+}
+
+.nf-links {
+  padding: 10px 0 100px;
+}
+.nf-links .head-row {
+  justify-content: center;
+  text-align: center;
+}
+.nf-links .head-row > div {
+  max-width: 560px;
+}
+.nf-links .eyebrow {
+  justify-content: center;
+}
+.nf-links .eyebrow::before {
+  display: none;
+}
+
+.nf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+  margin-top: 36px;
+}
+.nf-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 22px;
+  text-decoration: none;
+  color: var(--text);
+  transition: transform 0.25s ease, border-color 0.3s ease;
+}
+.nf-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--stroke-acc);
+}
+.nf-card-icon {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(var(--tint-rgb), 0.1);
+  color: var(--acc);
+  font-size: 16px;
+}
+.nf-card-label {
+  flex: 1;
+  font-weight: 600;
+  font-size: 15px;
+}
+.nf-card-arrow {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+  transition: transform 0.25s ease, color 0.25s ease;
+}
+.nf-card:hover .nf-card-arrow {
+  transform: translateX(4px);
+  color: var(--acc);
+}
+
+@media (max-width: 575px) {
+  .nf-hero .story-cta,
+  .nf-links .head-row {
+    flex-direction: column;
+  }
+}

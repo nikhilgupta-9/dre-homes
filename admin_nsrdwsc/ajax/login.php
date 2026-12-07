@@ -25,7 +25,14 @@ if ($tot == 1) {
     
     // success log - this will now store session_id and login_time
     $logger->logLogin($login_email, 'success');
-    
+
+    // My Profile > Security & devices shows this.
+    $client_ip = $_SERVER['REMOTE_ADDR'] ?? '';
+    $stmt = mysqli_prepare($conn, "UPDATE tbl_login SET last_login_at = NOW(), last_login_ip = ? WHERE login_id = ?");
+    mysqli_stmt_bind_param($stmt, 'si', $client_ip, $details['login_id']);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+
     $attr = ['status' => 'success', 'msg' => 'Login Successful'];
 } else if ($tot2 == 1) {
     // suspended

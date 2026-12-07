@@ -862,3 +862,114 @@ function wishlist_admin_stats($conn, $days = 30)
 		'top_pages' => $top_pages,
 	];
 }
+
+/* ---- Users & company hierarchy (Admin > Users > My Profile / Edit user): org fields,
+   reporting manager tree and avatar upload added to tbl_login in
+   db/migrations/018_user_hierarchy_profile.sql. ---- */
+
+// Active users a login can report to, for the "Reporting Manager" dropdown.
+// Excludes the user themselves and anyone already reporting (directly) to them,
+// so a save can never create a 2-node cycle; a longer cycle is still ruled out
+// later by user_hierarchy_breaks_cycle().
+function get_reporting_manager_options($conn, $exclude_login_id)
+{
+	$exclude_login_id = (int) $exclude_login_id;
+	$rows = [];
+	$sql = "SELECT login_id, username, designation FROM tbl_login
+	        WHERE is_active = '1' AND login_id <> ?
+	        AND (reporting_manager_id IS NULL OR reporting_manager_id <> ?)
+	        ORDER BY username ASC";
+	$stmt = mysqli_prepare($conn, $sql);
+	if ($stmt) {
+		mysqli_stmt_bind_param($stmt, 'ii', $exclude_login_id, $exclude_login_id);
+		mysqli_stmt_execute($stmt);
+		$result = mysqli_stmt_get_result($stmt);
+		while ($result && ($row = mysqli_fetch_assoc($result))) {
+			$rows[] = $row;
+		}
+		mysqli_stmt_close($stmt);
+	}
+	return $rows;
+}
+
+// True if setting $login_id's manager to $new_manager_id would create a reporting loop
+// (walks the proposed manager's own chain of managers looking for $login_id).
+function user_hierarchy_breaks_cycle($conn, $login_id, $new_manager_id)
+{
+	$login_id = (int) $login_id;
+	$current = $new_manager_id !== null ? (int) $new_manager_id : null;
+	$seen = [];
+	while ($current !== null) {
+		if ($current === $login_id) {
+			return true;
+		}
+		if (isset($seen[$current])) {
+			break; // already-broken data elsewhere; don't loop forever
+		}
+		$seen[$current] = true;
+		$stmt = mysqli_prepare($conn, "SELECT reporting_manager_id FROM tbl_login WHERE login_id = ?");
+		mysqli_stmt_bind_param($stmt, 'i', $current);
+		mysqli_stmt_execute($stmt);
+		$row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+		mysqli_stmt_close($stmt);
+		$current = $row && $row['reporting_manager_id'] !== null ? (int) $row['reporting_manager_id'] : null;
+	}
+	return false;
+}
+
+// The reporting manager's display name for a user, or null if they have none / it is unset.
+function get_reporting_manager_name($conn, $reporting_manager_id)
+{
+	if (!$reporting_manager_id) {
+		return null;
+	}
+	$id = (int) $reporting_manager_id;
+	$stmt = mysqli_prepare($conn, "SELECT username FROM tbl_login WHERE login_id = ?");
+	mysqli_stmt_bind_param($stmt, 'i', $id);
+	mysqli_stmt_execute($stmt);
+	$row = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+	mysqli_stmt_close($stmt);
+	return $row ? $row['username'] : null;
+}
+
+// A short token that proves a shared ID card link ("id-card.php?u=..&t=..") was issued
+// by us, without a database table: it's an HMAC of the user's id, so anyone with the
+// link can open the card without signing in, but cannot guess another user's link.
+function id_card_token($login_id)
+{
+	$key = (string) secret('id_card_key', 'dre-id-card-' . secret('db.name', 'dre'));
+	return substr(hash_hmac('sha256', (string) (int) $login_id, $key), 0, 24);
+}
+
+function id_card_token_valid($login_id, $token)
+{
+	return is_string($token) && hash_equals(id_card_token($login_id), $token);
+}
+
+// Saves an uploaded avatar for a user: allow-listed image types, a random file name,
+// resized storage folder that cannot run scripts. Returns the stored file name on
+// success, or null if $file is missing/invalid (caller decides whether that's an error).
+function save_user_avatar(array $file)
+{
+	if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+		return null;
+	}
+	if (($file['error'] ?? 1) !== UPLOAD_ERR_OK || ($file['size'] ?? 0) <= 0 || ($file['size'] ?? 0) > 3 * 1024 * 1024) {
+		return false;
+	}
+	$allowed = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
+	$mime = function_exists('mime_content_type') ? mime_content_type($file['tmp_name']) : null;
+	if (!$mime || !isset($allowed[$mime])) {
+		return false;
+	}
+	$folder = __DIR__ . '/../assets/media/avatars/';
+	if (!is_dir($folder)) {
+		mkdir($folder, 0755, true);
+		file_put_contents($folder . '.htaccess', "php_flag engine off\nAddHandler cgi-script .php .php3 .php4 .php5 .phtml .pl .py .cgi\n");
+	}
+	$name = 'avatar_' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
+	if (!move_uploaded_file($file['tmp_name'], $folder . $name)) {
+		return false;
+	}
+	return $name;
+}

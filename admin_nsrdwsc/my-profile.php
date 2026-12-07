@@ -18,14 +18,21 @@ function prof_e($text)
   return htmlspecialchars((string) $text, ENT_QUOTES, 'UTF-8');
 }
 
-// Runs a prepared query and returns its rows.
+// Runs a prepared query and returns its rows. Params may be int or string; the bind type
+// for each is worked out from its PHP type, same as admin_nsrdwsc/edit-user.php's set_query().
 function prof_rows($conn, $sql, array $params)
 {
   $rows = [];
   try {
     $stmt = mysqli_prepare($conn, $sql);
     if ($stmt) {
-      mysqli_stmt_bind_param($stmt, str_repeat('i', count($params)), ...$params);
+      if ($params) {
+        $types = '';
+        foreach ($params as $param) {
+          $types .= is_int($param) ? 'i' : 's';
+        }
+        mysqli_stmt_bind_param($stmt, $types, ...$params);
+      }
       mysqli_stmt_execute($stmt);
       $result = mysqli_stmt_get_result($stmt);
       while ($result && ($row = mysqli_fetch_assoc($result))) {
@@ -41,9 +48,37 @@ function prof_rows($conn, $sql, array $params)
 
 // The signed-in user's own account and the devices they set a fingerprint up on.
 $my_id = (int) ($_SESSION['user_id'] ?? 0);
-$me = prof_rows($conn, "SELECT login_id, username, login_email, login_type, biometric_allowed, tstp FROM tbl_login WHERE login_id = ?", [$my_id]);
+$me = prof_rows($conn, "SELECT login_id, username, login_email, login_type, biometric_allowed, tstp,
+  avatar, employee_id, phone, designation, department, reporting_manager_id, branch_location,
+  access_scope, employment_status, joining_date, two_factor_enabled, last_login_at, last_login_ip
+  FROM tbl_login WHERE login_id = ?", [$my_id]);
 $me = $me ? $me[0] : null;
 $is_super_admin = $me && $me['login_type'] === '1';
+$manager_name = $me ? get_reporting_manager_name($conn, $me['reporting_manager_id']) : null;
+$access_scope_labels = ['self' => 'Only their own records', 'team' => 'Their team', 'branch' => 'Their branch', 'all' => 'Everything'];
+$employment_status_labels = ['active' => 'Active', 'on_leave' => 'On leave', 'suspended' => 'Suspended'];
+
+$password_error = '';
+$password_saved = false;
+if ($me && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['change_password'])
+  && is_string($_POST['csrf'] ?? null) && hash_equals($_SESSION['admin_csrf'], $_POST['csrf'])) {
+  $current = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
+  $new_password = is_string($_POST['new_password'] ?? null) ? $_POST['new_password'] : '';
+  $new_password_again = is_string($_POST['new_password_again'] ?? null) ? $_POST['new_password_again'] : '';
+  $row = prof_rows($conn, "SELECT login_password FROM tbl_login WHERE login_id = ?", [$my_id]);
+  $current_hash = $row ? $row[0]['login_password'] : null;
+  if ($current_hash === null || md5(prepStr($current)) !== $current_hash) {
+    $password_error = 'Your current password is not right.';
+  } elseif (mb_strlen($new_password) < 8 || !preg_match('/[A-Za-z]/', $new_password) || !preg_match('/[0-9]/', $new_password)) {
+    $password_error = 'The new password needs at least 8 characters, with a letter and a number.';
+  } elseif ($new_password !== $new_password_again) {
+    $password_error = 'The two new passwords are not the same.';
+  } else {
+    prof_rows($conn, "UPDATE tbl_login SET login_password = ? WHERE login_id = ?", [md5(prepStr($new_password)), $my_id]);
+    (new Logger($conn))->log('UPDATE', 'tbl_login', $my_id, null, ['login_password' => 'changed'], 'Password changed by: ' . $me['username']);
+    $password_saved = true;
+  }
+}
 
 // A super admin gives the permission, also to themselves: one button here instead of a trip to Users.
 if ($is_super_admin && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['allow_myself'])
@@ -162,16 +197,37 @@ $user_roles = ['1' => 'Super admin', '2' => 'Sub admin'];
               <link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=2" rel="stylesheet" type="text/css" />
               <link href="<?= BASE_URL ?>assets/css/dre-form.css?v=1" rel="stylesheet" type="text/css" />
               <link href="<?= BASE_URL ?>assets/css/dre-settings.css?v=1" rel="stylesheet" type="text/css" />
-              <link href="<?= BASE_URL ?>assets/css/dre-profile.css?v=1" rel="stylesheet" type="text/css" />
+              <link href="<?= BASE_URL ?>assets/css/dre-profile.css?v=2" rel="stylesheet" type="text/css" />
 
               <div class="dre-dash dre-form-page dre-settings-form dre-profile">
 
                 <div class="dre-glass dre-glass-dark dre-hero">
-                  <div>
-                    <h1>My profile</h1>
-                    <p><?= $me ? prof_e($me['username']) . ' &middot; ' . prof_e($user_roles[$me['login_type']] ?? 'Sub admin') : 'Your account could not be shown.' ?></p>
+                  <div class="dre-profile-identity">
+                    <?php if ($me && $me['avatar']): ?>
+                      <img class="dre-profile-avatar" src="<?= prof_e(BASE_URL . 'admin_nsrdwsc/assets/media/avatars/' . rawurlencode($me['avatar'])) ?>" alt="">
+                    <?php elseif ($me): ?>
+                      <span class="dre-profile-avatar-fallback"><?= prof_e(mb_substr($me['username'], 0, 1)) ?></span>
+                    <?php endif; ?>
+                    <div>
+                      <h1>
+                        <?= $me ? prof_e($me['username']) : 'My profile' ?>
+                        <?php if ($me): ?>
+                          <span class="dre-badge"><?= prof_e($user_roles[$me['login_type']] ?? 'Sub admin') ?></span>
+                        <?php endif; ?>
+                      </h1>
+                      <p>
+                        <?php if ($me): ?>
+                          <?= $me['designation'] ? prof_e($me['designation']) . ' &middot; ' : '' ?><?= prof_e($me['login_email']) ?>
+                        <?php else: ?>
+                          Your account could not be shown.
+                        <?php endif; ?>
+                      </p>
+                    </div>
                   </div>
                   <div class="dre-actions">
+                    <?php if ($me): ?>
+                      <a href="<?= BASE_URL ?>id-card.php"><i class="bi bi-credit-card-2-front"></i> My ID card</a>
+                    <?php endif; ?>
                     <a href="<?= BASE_URL ?>dashboard.php"><i class="bi bi-arrow-left"></i> Back to dashboard</a>
                   </div>
                 </div>
@@ -184,19 +240,88 @@ $user_roles = ['1' => 'Super admin', '2' => 'Sub admin'];
                 <?php else: ?>
 
                 <section class="dre-glass dre-form-section">
-                  <h2><i class="bi bi-person"></i> Account</h2>
+                  <h2><i class="bi bi-person"></i> Personal & contact details</h2>
                   <dl class="dre-profile-facts">
-                    <div><dt>Name</dt><dd><?= prof_e($me['username']) ?></dd></div>
-                    <div><dt>Email (you sign in with this)</dt><dd><?= prof_e($me['login_email']) ?></dd></div>
-                    <div><dt>Role</dt><dd><?= prof_e($user_roles[$me['login_type']] ?? 'Sub admin') ?></dd></div>
+                    <div><dt><i class="bi bi-person-badge"></i> Name</dt><dd><?= prof_e($me['username']) ?></dd></div>
+                    <div><dt><i class="bi bi-envelope"></i> Email (you sign in with this)</dt><dd><?= prof_e($me['login_email']) ?></dd></div>
+                    <div><dt><i class="bi bi-whatsapp"></i> Phone / WhatsApp</dt><dd class="<?= $me['phone'] ? '' : 'dre-fact-empty' ?>"><?= $me['phone'] ? prof_e($me['phone']) : 'Not set' ?></dd></div>
+                    <div><dt><i class="bi bi-activity"></i> Status</dt><dd>
+                      <?php
+                        $status_badge = ['active' => 'dre-badge-good', 'on_leave' => 'dre-badge-warn', 'suspended' => 'dre-badge-bad'][$me['employment_status']] ?? 'dre-badge-good';
+                      ?>
+                      <span class="dre-badge <?= $status_badge ?>"><?= prof_e($employment_status_labels[$me['employment_status']] ?? 'Active') ?></span>
+                    </dd></div>
                   </dl>
                   <p class="dre-form-note" style="margin: 16px 0 0;">
                     <?php if ($is_super_admin): ?>
-                      Name, email and password are changed under <a href="<?= BASE_URL ?>edit-user.php?edit=<?= prof_e(base64_encode($my_id)) ?>">Users &rsaquo; Edit user</a>.
+                      Name, email and photo are changed under <a href="<?= BASE_URL ?>edit-user.php?edit=<?= prof_e(base64_encode($my_id)) ?>">Users &rsaquo; Edit user</a>.
                     <?php else: ?>
-                      To change your name, email or password, ask a super admin.
+                      To change your name, email or photo, ask a super admin.
                     <?php endif; ?>
                   </p>
+                </section>
+
+                <section class="dre-glass dre-form-section">
+                  <h2><i class="bi bi-diagram-3"></i> Organization & hierarchy</h2>
+                  <dl class="dre-profile-facts">
+                    <div><dt><i class="bi bi-upc-scan"></i> Employee ID</dt><dd class="<?= $me['employee_id'] ? '' : 'dre-fact-empty' ?>"><?= $me['employee_id'] ? prof_e($me['employee_id']) : 'Not set' ?></dd></div>
+                    <div><dt><i class="bi bi-briefcase"></i> Designation</dt><dd class="<?= $me['designation'] ? '' : 'dre-fact-empty' ?>"><?= $me['designation'] ? prof_e($me['designation']) : 'Not set' ?></dd></div>
+                    <div><dt><i class="bi bi-people"></i> Department</dt><dd class="<?= $me['department'] ? '' : 'dre-fact-empty' ?>"><?= $me['department'] ? prof_e($me['department']) : 'Not set' ?></dd></div>
+                    <div><dt><i class="bi bi-person-up"></i> Reporting manager</dt><dd class="<?= $manager_name ? '' : 'dre-fact-empty' ?>"><?= $manager_name ? prof_e($manager_name) : 'None' ?></dd></div>
+                    <div><dt><i class="bi bi-geo-alt"></i> Branch</dt><dd class="<?= $me['branch_location'] ? '' : 'dre-fact-empty' ?>"><?= $me['branch_location'] ? prof_e($me['branch_location']) : 'Not set' ?></dd></div>
+                    <div><dt><i class="bi bi-eye"></i> Access scope</dt><dd><?= prof_e($access_scope_labels[$me['access_scope']] ?? 'Only their own records') ?></dd></div>
+                    <div><dt><i class="bi bi-calendar-check"></i> Joining date</dt><dd class="<?= $me['joining_date'] ? '' : 'dre-fact-empty' ?>"><?= $me['joining_date'] ? prof_e(date('d M Y', strtotime($me['joining_date']))) : 'Not set' ?></dd></div>
+                    <div><dt><i class="bi bi-shield-lock"></i> Role</dt><dd><?= prof_e($user_roles[$me['login_type']] ?? 'Sub admin') ?></dd></div>
+                  </dl>
+                  <p class="dre-form-note" style="margin: 16px 0 0;">
+                    <?php if ($is_super_admin): ?>
+                      These fields are organizational: change your own under <a href="<?= BASE_URL ?>edit-user.php?edit=<?= prof_e(base64_encode($my_id)) ?>">Users &rsaquo; Edit user</a>.
+                    <?php else: ?>
+                      Only a super admin can change these, under Users &rsaquo; Edit user.
+                    <?php endif; ?>
+                  </p>
+                </section>
+
+                <section class="dre-glass dre-form-section" id="security">
+                  <h2><i class="bi bi-shield-check"></i> Security & devices</h2>
+
+                  <h3>Change password</h3>
+                  <?php if ($password_saved): ?>
+                    <div class="dre-form-alert dre-form-ok" role="status"><i class="bi bi-check-circle"></i><div>Your password has been changed.</div></div>
+                  <?php elseif ($password_error): ?>
+                    <div class="dre-form-alert dre-form-bad" role="alert"><i class="bi bi-exclamation-triangle"></i><div><?= prof_e($password_error) ?></div></div>
+                  <?php endif; ?>
+                  <form method="post" action="<?= BASE_URL ?>my-profile.php#security" class="dre-form-grid dre-cols-2" autocomplete="off">
+                    <input type="hidden" name="csrf" value="<?= prof_e($_SESSION['admin_csrf']) ?>">
+                    <input type="hidden" name="change_password" value="1">
+                    <label class="dre-field">
+                      <span>Current password</span>
+                      <input type="password" name="current_password" autocomplete="current-password" required>
+                    </label>
+                    <label class="dre-field">
+                      <span>New password</span>
+                      <input type="password" name="new_password" autocomplete="new-password" minlength="8" required>
+                    </label>
+                    <label class="dre-field">
+                      <span>New password again</span>
+                      <input type="password" name="new_password_again" autocomplete="new-password" required>
+                    </label>
+                    <div class="dre-form-bar-buttons" style="align-self:end;">
+                      <button type="submit" class="dre-btn dre-btn-main"><i class="bi bi-check2"></i> Change password</button>
+                    </div>
+                  </form>
+
+                  <h3 style="margin-top:24px;">Two-factor authentication</h3>
+                  <p class="dre-form-note">
+                    <?= (int) $me['two_factor_enabled'] === 1 ? 'Switched on for your account.' : 'Switched off for your account.' ?>
+                    <?= $is_super_admin ? ' Change it under Users &rsaquo; Edit user.' : ' Ask a super admin to change it.' ?>
+                  </p>
+
+                  <h3 style="margin-top:24px;">Last sign-in</h3>
+                  <dl class="dre-profile-facts">
+                    <div><dt>When</dt><dd><?= $me['last_login_at'] ? prof_e(date('d M Y, H:i', strtotime($me['last_login_at']))) : 'Not recorded yet' ?></dd></div>
+                    <div><dt>From</dt><dd><?= $me['last_login_ip'] ? prof_e($me['last_login_ip']) : '—' ?></dd></div>
+                  </dl>
                 </section>
 
                 <section class="dre-glass dre-form-section" id="fingerprint">

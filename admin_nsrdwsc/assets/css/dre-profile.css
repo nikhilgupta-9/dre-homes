@@ -1,4 +1,97 @@
 /* My Profile page. Builds on dre-dashboard.css and dre-form.css. */
+
+/* ---- Hero: avatar + name + role, replacing the plain text line ---- */
+.dre-profile-identity {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+.dre-profile-avatar {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+    flex-shrink: 0;
+}
+.dre-profile-avatar-fallback {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #fff;
+    background: linear-gradient(135deg, var(--dd-accent), var(--dd-main));
+    border: 2px solid rgba(255, 255, 255, 0.4);
+}
+.dre-profile-identity h1 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+/* ---- Status / role badges ---- */
+.dre-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 11px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    line-height: 1.6;
+    background: rgba(171, 152, 137, 0.16);
+    color: var(--dd-main);
+    border: 1px solid rgba(171, 152, 137, 0.3);
+}
+.dre-badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+}
+.dre-badge-good { color: var(--dd-good); background: rgba(47, 125, 91, 0.12); border-color: rgba(47, 125, 91, 0.28); }
+.dre-badge-warn { color: var(--dd-warn); background: rgba(181, 123, 27, 0.12); border-color: rgba(181, 123, 27, 0.28); }
+.dre-badge-bad  { color: var(--dd-bad);  background: rgba(181, 72, 64, 0.12);  border-color: rgba(181, 72, 64, 0.28); }
+.dre-hero .dre-badge {
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.3);
+}
+
+/* ---- Section header chip, so each card reads distinctly at a glance ---- */
+.dre-profile .dre-form-section h2 i {
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9px;
+    background: linear-gradient(135deg, var(--dd-accent), var(--dd-main));
+    color: #fff;
+    font-size: 0.9rem;
+}
+.dre-profile .dre-form-section h3 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 16px;
+    border-top: 1px dashed rgba(171, 152, 137, 0.35);
+}
+.dre-profile .dre-form-section h3:first-of-type {
+    border-top: none;
+    padding-top: 0;
+}
+
 .dre-profile-facts {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -11,16 +104,37 @@
     border-radius: 14px;
     background: rgba(255, 255, 255, 0.46);
     border: 1px solid rgba(255, 255, 255, 0.66);
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+.dre-profile-facts > div:hover {
+    background: rgba(255, 255, 255, 0.68);
+    border-color: rgba(171, 152, 137, 0.4);
 }
 .dre-profile-facts dt {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     color: var(--dd-muted);
-    font-size: 0.8rem;
-    font-weight: 500;
+    font-size: 0.74rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+.dre-profile-facts dt i {
+    font-size: 0.85rem;
+    opacity: 0.75;
 }
 .dre-profile-facts dd {
-    margin: 2px 0 0;
+    margin: 4px 0 0;
     font-weight: 600;
+    font-size: 0.95rem;
     overflow-wrap: anywhere;
+    color: var(--dd-ink);
+}
+.dre-profile-facts dd:empty::after,
+.dre-profile-facts dd.dre-fact-empty {
+    color: var(--dd-muted);
+    font-weight: 400;
 }
 .dre-profile [hidden] {
     display: none !important;
@@ -31,9 +145,24 @@
 .dre-profile-devices .dre-list-side {
     font-size: inherit;
 }
+.dre-profile .dre-form-section + .dre-form-section {
+    margin-top: 18px;
+}
+.dre-profile .dre-form-grid.dre-cols-2 {
+    gap: 16px 20px;
+}
+
+@media (max-width: 991px) {
+    .dre-profile-facts {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
 @media (max-width: 767px) {
     .dre-profile-facts {
         grid-template-columns: 1fr;
+    }
+    .dre-profile-identity {
+        flex-wrap: wrap;
     }
     .dre-profile .dre-form-bar-buttons .dre-btn {
         width: 100%;

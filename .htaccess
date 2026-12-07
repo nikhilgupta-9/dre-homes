@@ -64,48 +64,8 @@ RewriteRule ^ai/(config|[A-Z][A-Za-z]*)\.php$ - [F,L]
 #RewriteCond %{HTTPS} off
 #RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-#ErrorDocument 404 /404.php
-
-RewriteRule ^community-palm-jumeirah(\.html)?$ /dre-homes-new-ui/community/palm-jumeirah [R=301,L,NC]
-RewriteRule ^developer-emaar(\.html)?$ /dre-homes-new-ui/developer/emaar [R=301,L,NC]
-RewriteRule ^developer-ora-developers(\.html)?$ /dre-homes-new-ui/developer/ora-developers [R=301,L,NC]
-
-RewriteRule ^listing-shams-townhouses(\.html)?$ /dre-homes-new-ui/buy-property/shams-townhouses-town-square-dubai [R=301,L,NC]
-RewriteRule ^property-palace-residences-hillside(\.html)?$ /dre-homes-new-ui/property/palace-residences-hillside [R=301,L,NC]
-RewriteRule ^rent-zahra-apartments-town-square(\.html)?$ /dre-homes-new-ui/rent-property/zahra-apartments-town-square-dubai [R=301,L,NC]
-RewriteRule ^intl-the-address-residence-istanbul(\.html)?$ /dre-homes-new-ui/international-properties/the-address-residence-istanbul [R=301,L,NC]
-RewriteRule ^international-properties\.html$ /dre-homes-new-ui/international-properties [R=301,L,NC]
-RewriteRule ^ready-paradise-view-2-majan(\.html)?$ /dre-homes-new-ui/ready-to-move-in/paradise-view-2-majan [R=301,L,NC]
-RewriteRule ^ready-to-move-in\.html$ /dre-homes-new-ui/ready-to-move-in [R=301,L,NC]
-RewriteRule ^bank-account-opening\.html$ /dre-homes-new-ui/bank-account-opening [R=301,L,NC]
-RewriteRule ^business-licenses\.html$ /dre-homes-new-ui/business-licenses [R=301,L,NC]
-RewriteRule ^relocation-service\.html$ /dre-homes-new-ui/relocation-service [R=301,L,NC]
-RewriteRule ^property-investment-consultancy\.html$ /dre-homes-new-ui/property-investment-consultancy [R=301,L,NC]
-RewriteRule ^mortgage-advisory\.html$ /dre-homes-new-ui/mortgage-advisory [R=301,L,NC]
-RewriteRule ^property-management\.html$ /dre-homes-new-ui/property-management [R=301,L,NC]
-RewriteRule ^blogs\.html$ /dre-homes-new-ui/blogs [R=301,L,NC]
-RewriteRule ^buyer-guide\.html$ /dre-homes-new-ui/buyer-guide [R=301,L,NC]
-RewriteRule ^communities\.html$ /dre-homes-new-ui/communities [R=301,L,NC]
-RewriteRule ^company-news\.html$ /dre-homes-new-ui/company-news [R=301,L,NC]
-RewriteRule ^developers\.html$ /dre-homes-new-ui/developers [R=301,L,NC]
-RewriteRule ^golden-visa\.html$ /dre-homes-new-ui/golden-visa [R=301,L,NC]
-RewriteRule ^landlord-guide\.html$ /dre-homes-new-ui/landlord-guide [R=301,L,NC]
-RewriteRule ^podcast\.html$ /dre-homes-new-ui/podcast [R=301,L,NC]
-RewriteRule ^privacy-policy\.html$ /dre-homes-new-ui/privacy-policy [R=301,L,NC]
-RewriteRule ^seller-guide\.html$ /dre-homes-new-ui/seller-guide [R=301,L,NC]
-RewriteRule ^tenant-guide\.html$ /dre-homes-new-ui/tenant-guide [R=301,L,NC]
-RewriteRule ^terms-conditions\.html$ /dre-homes-new-ui/terms-conditions [R=301,L,NC]
-RewriteRule ^news-sobha-top-channel-partner(\.html)?$ /dre-homes-new-ui/company-news/dre-homes-recognised-as-a-top-performing-channel-partner-sobha-realty [R=301,L,NC]
-RewriteRule ^brand-video\.html$ /dre-homes-new-ui/brand-video [R=301,L,NC]
-RewriteRule ^dre-brand-video(\.html)?$ /dre-homes-new-ui/brand-video [R=301,L,NC]
-RewriteRule ^team-qurat-ul-ain(\.html)?$ /dre-homes-new-ui/our-team/qurat-ul-ain [R=301,L,NC]
-RewriteCond %{QUERY_STRING} (?:^|&)u=([^&]+)
-RewriteRule ^team-member\.html$ /dre-homes-new-ui/our-team/%1 [R=301,L,NC,QSD]
-RewriteRule ^team-member\.html$ /dre-homes-new-ui/our-team [R=301,L,NC]
-RewriteRule ^team-member/?$ agent-single.php [NC,L,QSA]
 
 ## New UI: a page.html that has a dynamic page.php twin is served by the PHP (URL stays .html)
-RewriteRule ^blog-freehold-vs-leasehold(\.html)?$ /dre-homes-new-ui/our-blogs/freehold-vs-leasehold-property-in-dubai [R=301,L,NC]
 
 RewriteCond %{REQUEST_FILENAME} ^(.+)\.html$
 RewriteCond %1.php -f
@@ -343,7 +303,6 @@ RewriteRule   ^relocation-service/?$  relocation-service.php  [NC]
 
 RewriteRule   ^property-investment-consultancy?$   property-investment-consultancy.php  [NC]
 RewriteRule   ^property-investment-consultancy/?$  property-investment-consultancy.php  [NC]
-RewriteRule   ^property-and-investment-consultancy/?$  /dre-homes-new-ui/property-investment-consultancy  [R=301,L,NC]
 
 # New UI: the founders' notes keep their v2 URLs
 RewriteRule   ^message-from-co-founder-and-clo/?$  founders-note-clo.php  [NC,L]
@@ -353,16 +312,7 @@ RewriteRule   ^message-from-co-founder-and-ceo/?$  founders-note-ceo.php  [NC,L]
 RewriteRule   ^message-from-managing-partner?$   message-from-managing-partner.php  [NC]
 RewriteRule   ^message-from-managing-partner/?$  message-from-managing-partner.php  [NC]
 
-
-RewriteRule   ^services/bank-account-opening/?$  /dre-homes-new-ui/bank-account-opening  [R=301,L,NC]
-RewriteRule   ^services/business-licenses/?$  /dre-homes-new-ui/business-licenses  [R=301,L,NC]
-RewriteRule   ^services/relocation-service/?$  /dre-homes-new-ui/relocation-service  [R=301,L,NC]
-RewriteRule   ^services/property-and-investment-consultancy/?$  /dre-homes-new-ui/property-investment-consultancy  [R=301,L,NC]
-RewriteRule   ^services/property-investment-consultancy/?$  /dre-homes-new-ui/property-investment-consultancy  [R=301,L,NC]
-RewriteRule   ^services/mortgage-advisory/?$  /dre-homes-new-ui/mortgage-advisory  [R=301,L,NC]
-RewriteRule   ^services/property-management/?$  /dre-homes-new-ui/property-management  [R=301,L,NC]
 RewriteRule   ^services/(.*)?$   services.php?detail=$1  [L]
-
 
 RewriteRule   ^privacy-policy\.html$   privacy-policy  [R=301,L,NC]
 RewriteRule   ^privacy-policy?$   privacy-policy.php  [NC]

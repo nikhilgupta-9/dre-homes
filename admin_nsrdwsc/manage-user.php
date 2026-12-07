@@ -301,7 +301,8 @@ $notice = [
 														</form>
 													</div>
 													<div class="dre-proj-actions" role="cell">
-														<a class="dre-icon-btn" href="<?= set_e($edit_url) ?>" title="Edit" aria-label="Edit <?= set_e($row['username']) ?>"><i class="bi bi-pencil"></i></a>
+											<a class="dre-icon-btn" href="<?= set_e(BASE_URL . 'id-card.php?u=' . $id) ?>" title="ID card" aria-label="ID card for <?= set_e($row['username']) ?>"><i class="bi bi-credit-card-2-front"></i></a>
+											<a class="dre-icon-btn" href="<?= set_e($edit_url) ?>" title="Edit" aria-label="Edit <?= set_e($row['username']) ?>"><i class="bi bi-pencil"></i></a>
 													</div>
 												</div>
 											<?php endforeach; ?>

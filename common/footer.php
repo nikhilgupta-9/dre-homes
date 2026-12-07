@@ -240,13 +240,13 @@ $legal_line = "Registered in Dubai, UAE · License No. $license · RERA office $
     <?php if (empty($page['lazy_intl_tel_input'])): ?>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/js/intlTelInput.min.js" defer></script>
     <?php endif; ?>
-    <script src="<?= asset_url('assets/js/main.js') ?>?v=<?= !empty($page['lazy_intl_tel_input']) ? '7' : '6' ?>" defer></script>
+    <script src="<?= asset_url('assets/js/main.js') ?>?v=9" defer></script>
     <?php
     $site_js_path = !empty($page['site_js']) && is_file(dirname(__DIR__) . '/' . ltrim((string) $page['site_js'], '/'))
       ? (string) $page['site_js']
       : 'assets/js/site.js';
     $site_js_ver = $site_js_path === 'assets/js/site.js'
-      ? '?v=4'
+      ? '?v=5'
       : '?v=' . (@filemtime(dirname(__DIR__) . '/' . ltrim($site_js_path, '/')) ?: '1');
     ?>
     <script src="<?= asset_url($site_js_path) . $site_js_ver ?>" defer></script>

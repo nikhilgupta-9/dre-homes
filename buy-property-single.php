@@ -41,7 +41,7 @@ $page = [
     'active' => 'properties',
     'title' => $property['name'] . ' | DRE Homes',
     'description' => $property['clean_intro'],
-    'css' => ['assets/css/pages/buy-property-single.css?v=2'],
+    'css' => ['assets/css/pages/buy-property-single.css?v=3'],
 ];
 
 include('common/header.php');
@@ -105,6 +105,7 @@ include('common/header.php');
             <a href="#amenities">Amenities</a>
             <?php if (!empty($property['location_available'])) { ?><a href="#location">Location</a><?php } ?>
             <?php if ((int) $property['price'] > 0) { ?><a href="#mortgage">Mortgage</a><?php } ?>
+            <?php if (!empty($property['faqs'])) { ?><a href="#faq">FAQ</a><?php } ?>
             <a href="#enquire">Book a viewing</a>
           </div>
 
@@ -205,12 +206,12 @@ include('common/header.php');
             <div class="loc-grid">
 <?php if ($property['map_url'] !== '') { ?>
               <div class="map-wrap glass" id="mapWrap">
-                <button class="map-load" id="mapLoad" data-map="<?= e($property['map_url']) ?>">
-                  <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28">
-                    <path d="M12 2a7 7 0 00-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"></path>
-                  </svg>
-                  <b>Load interactive map</b><small>Google Maps</small>
-                </button>
+                <iframe
+                  src="<?= e($property['map_url']) ?>"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  allowfullscreen
+                  title="<?= e($property['name'] ?? 'Property') ?> location map"
+                ></iframe>
               </div>
 <?php } ?>
               <ol class="drive glass">
@@ -271,8 +272,30 @@ include('common/header.php');
           </article>
 <?php } ?>
 
+<?php if (!empty($property['faqs'])) { ?>
+          <article id="faq" class="pd-sec reveal">
+            <span class="eyebrow">Frequently Asked Question</span>
+            <h2 class="serif">Your Questions, <em class="gold-text">Answered.</em></h2>
+            <div class="dre-faq-section">
+              <div class="dre-faq-container">
+                <div class="dre-faq-list">
+<?php foreach ($property['faqs'] as $fq) { ?>
+                  <details class="dre-faq-item">
+                    <summary>
+                      <span><?= e($fq['q']) ?></span>
+                      <span class="dre-faq-icon"></span>
+                    </summary>
+                    <div class="dre-faq-answer"><?= nl2br(e($fq['a'])) ?></div>
+                  </details>
+<?php } ?>
+                </div>
+              </div>
+            </div>
+          </article>
+<?php } ?>
+
           <span id="contact" aria-hidden="true"></span>
-          <article id="enquire" class="pd-sec reveal">
+          <article id="enquire" class="pd-sec reveal<?= !empty($property['faqs']) ? ' pd-sec-n' : '' ?>">
             <div class="enq glass acc-edge">
               <div>
                 <span class="eyebrow">Book a viewing</span>
@@ -292,10 +315,31 @@ include('common/header.php');
                 />
                 <input
                   type="hidden"
+                  name="prop_name"
+                  value="<?= e($property['name']) ?>"
+                />
+                <input
+                  type="hidden"
+                  name="prop_location"
+                  value="<?= e($property['location'] ?? $property['community'] ?? '') ?>"
+                />
+                <input
+                  type="hidden"
+                  name="prop_bedroom"
+                  value="<?= e($property['beds_label'] ?? '') ?>"
+                />
+                <input
+                  type="hidden"
+                  name="download_type"
+                  value="Buy Property Enquiry"
+                />
+                <input
+                  type="hidden"
                   name="page_url"
                   value="<?= e($property['url']) ?>"
                 />
-                <button class="btn btn-gold" style="justify-content: center">Request a viewing</button>
+                <div class="err" id="ctaFormErr" role="alert"></div>
+                <button type="submit" class="btn btn-gold" style="justify-content: center">Request a viewing</button>
               </form>
             </div>
           </article>

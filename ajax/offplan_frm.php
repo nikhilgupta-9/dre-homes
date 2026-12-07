@@ -1,6 +1,11 @@
-<?php 
-sleep(1);
+<?php
 include "../db/config.php";
+require_once __DIR__ . '/../vendor/autoload.php';
+
+use PHPMailer\PHPMailer\PHPMailer;
+use PHPMailer\PHPMailer\Exception;
+
+header('Content-Type: application/json; charset=utf-8');
 
 // Function to get IP details (supports both IPv4 and IPv6)
 /*function ip_details($IPaddress) 
@@ -61,7 +66,7 @@ if (!empty($email) && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
 
 // Get IP address (supports both IPv4 and IPv6)
 $ip_address = get_client_ip();
-$details = ip_details($ip_address);
+$details = function_exists('ip_details') ? ip_details($ip_address) : null;
 $country_code = isset($details->country) ? mysqli_real_escape_string($conn, $details->country) : 'Unknown';
 $city = isset($details->city) ? mysqli_real_escape_string($conn, $details->city) : 'Unknown';
 $ddate = date('d-m-Y H:i:s');
@@ -85,9 +90,10 @@ $query = mysqli_query($conn, "
 
 // If saved successfully, send email
 if ($query) {
-    // Compose email content
+    $raw_name = trim((string) ($_POST['name'] ?? ''));
+    $raw_email = trim((string) ($_POST['email'] ?? ''));
     $subject = "$ddate : Enquiry from Drehomes: Sidebar Form - $page_url";
-    
+
     $email_body = "Name: $name\r\n";
     $email_body .= "Mobile: $phone\r\n";
     $email_body .= "Email ID: $email\r\n";
@@ -104,21 +110,51 @@ if ($query) {
     $email_body .= "Country: $country_code\r\n";
     $email_body .= "City: $city\r\n";
     $email_body .= "Date: $ddate\r\n";
-    
-    // Email headers
+
     $to = "leads@drehomes.ae";
-    $headers = "From: donotreply@drehomes.com\r\n";
-    $headers .= "Reply-To: donotreply@drehomes.com\r\n";
-    $headers .= "Cc: internal-leads@drehomes.ae, leads@drehomes.ae\r\n";
-    $headers .= "MIME-Version: 1.0\r\n";
-    $headers .= "Content-Type: text/plain; charset=UTF-8\r\n";
-    
-    // Send the email
-    if (mail($to, $subject, $email_body, $headers)) {
-        $attr = ['status' => 'success', 'msg' => 'Thank you for your interest, we will contact you shortly!'];
-    } else {
-        $attr = ['status' => 'error', 'msg' => 'Mail sending failed. Please try again.'];
+    $sent = false;
+    try {
+        $mail = new PHPMailer(true);
+        if (function_exists('secret') && secret('smtp_host')) {
+            $mail->isSMTP();
+            $mail->Host = secret('smtp_host');
+            $mail->Port = (int) secret('smtp_port', 587);
+            $mail->SMTPAuth = (bool) secret('smtp_user');
+            $mail->Username = (string) secret('smtp_user', '');
+            $mail->Password = (string) secret('smtp_pass', '');
+            $mail->SMTPSecure = $mail->Port === 465 ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
+        }
+        $mail->CharSet = 'UTF-8';
+        $from_email = (function_exists('secret') && secret('smtp_from')) ?: 'donotreply@drehomes.com';
+        $mail->setFrom($from_email, $raw_name ?: 'DRE Website');
+        $mail->addAddress($to);
+        $mail->addCC('internal-leads@drehomes.ae');
+        if ($raw_email !== '' && filter_var($raw_email, FILTER_VALIDATE_EMAIL)) {
+            $mail->addReplyTo($raw_email, $raw_name ?: $raw_email);
+        } else {
+            $mail->addReplyTo('donotreply@drehomes.com');
+        }
+        $mail->isHTML(false);
+        $mail->Subject = $subject;
+        $mail->Body = $email_body;
+        $sent = $mail->send();
+    } catch (Exception $e) {
+        error_log('Offplan form PHPMailer error: ' . $e->getMessage());
     }
+
+    if (!$sent) {
+        $reply_to = ($raw_email !== '' && filter_var($raw_email, FILTER_VALIDATE_EMAIL)) ? $raw_email : 'donotreply@drehomes.com';
+        $headers = "From: donotreply@drehomes.com\r\n";
+        $headers .= "Reply-To: $reply_to\r\n";
+        $headers .= "Cc: internal-leads@drehomes.ae\r\n";
+        $headers .= "MIME-Version: 1.0\r\n";
+        $headers .= "Content-Type: text/plain; charset=UTF-8\r\n";
+        if (!@mail($to, $subject, $email_body, $headers)) {
+            error_log('Offplan form mail() fallback failed for ' . $page_url);
+        }
+    }
+
+    $attr = ['status' => 'success', 'msg' => 'Thank you for your interest, we will contact you shortly!'];
 } else {
     $attr = ['status' => 'error', 'msg' => 'Error! Try again later. ' . mysqli_error($conn)];
 }

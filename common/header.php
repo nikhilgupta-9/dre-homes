@@ -373,6 +373,12 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
     
     <!-- Dynamic Website Theme Overrides -->
     <?= render_theme_css($theme_settings) ?>
+    <?php if (!empty($page['font_fallback'])): ?>
+    <style>
+      @font-face{font-family:"Urbanist Fallback";src:local("Arial"),local("Helvetica Neue");font-weight:100 900;size-adjust:96.8%;ascent-override:96%;descent-override:24%;line-gap-override:0%}
+      :root{--font:"Urbanist","Urbanist Fallback",system-ui,sans-serif !important;--heading-font:"Urbanist","Urbanist Fallback",system-ui,sans-serif !important}
+    </style>
+    <?php endif; ?>
   </head>
   <body<?= !empty($page['lazy_intl_tel_input']) ? ' data-lazy-intl-tel-input="true" data-cwv-optimization="sharafi"' : '' ?>>
     <!-- Google Tag Manager (noscript) -->

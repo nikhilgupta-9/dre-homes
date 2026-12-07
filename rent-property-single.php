@@ -40,7 +40,7 @@
       'active' => 'properties',
       'title' => $property['name'] . ' | Rent | DRE Homes',
       'description' => $property['clean_intro'],
-      'css' => ['assets/css/pages/rent-property-single.css?v=2'],
+      'css' => ['assets/css/pages/rent-property-single.css?v=3'],
   ];
 
   include('common/header.php');
@@ -98,11 +98,32 @@
   <section class="pd-body">
     <div class="wrap pd-grid">
       <div class="pd-main">
+<?php
+$faq_items = !empty($property['faqs']) ? $property['faqs'] : array_values(array_filter([
+  ($property['place'] !== '' || $property['community'] !== '') ? [
+    'q' => 'Where is ' . $property['name'] . ' located?',
+    'a' => $property['name'] . ' is located in ' . ($property['place'] ?: $property['community']) . '.',
+  ] : null,
+  ($property['beds_label'] !== '' || $property['type'] !== '') ? [
+    'q' => 'What are the rental details for ' . $property['name'] . '?',
+    'a' => $property['name'] . ' is a ' . ($property['beds_label'] === 'Studio' ? 'Studio ' : ($property['beds_label'] !== '' ? $property['beds_label'] . '-bedroom ' : '')) . strtolower($property['type'] ?: 'property') . ($property['area_label'] !== '' ? ' spanning ' . $property['area_label'] : '') . ($property['price'] > 0 ? ', available for rent at ' . $property['price_label'] . ' per year' : '') . '.',
+  ] : null,
+  !empty($property['amenities']) ? [
+    'q' => 'What amenities are available at ' . $property['name'] . '?',
+    'a' => 'Residents can enjoy amenities including ' . implode(', ', array_slice($property['amenities'], 0, 5)) . (count($property['amenities']) > 5 ? ', and more.' : '.'),
+  ] : null,
+  [
+    'q' => 'How can I book a viewing for ' . $property['name'] . '?',
+    'a' => 'You can submit the enquiry form below, call us, or reach out via WhatsApp to schedule a private viewing with a DRE leasing advisor.',
+  ],
+]));
+?>
         <div class="pd-tabs glass" id="pdTabs">
           <a href="#overview" class="on">Overview</a>
           <a href="#details">Details</a>
           <a href="#amenities">Amenities</a>
           <a href="#location">Location</a>
+          <?php if (!empty($faq_items)) { ?><a href="#faq">FAQ</a><?php } ?>
           <a href="#enquire">Book a viewing</a>
         </div>
 
@@ -215,20 +236,42 @@
           <?php if ($property['map_url'] !== '') { ?>
             <div class="loc-grid" style="grid-template-columns: 1fr">
               <div class="map-wrap glass" id="mapWrap">
-                <button class="map-load" id="mapLoad" data-map="<?= e($property['map_url']) ?>">
-                  <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28">
-                    <path
-                      d="M12 2a7 7 0 00-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z">
-                    </path>
-                  </svg><b>Load interactive map</b><small>Google Maps</small>
-                </button>
+                <iframe
+                  src="<?= e($property['map_url']) ?>"
+                  loading="lazy"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  allowfullscreen
+                  title="<?= e($property['name'] ?? 'Property') ?> location map"
+                ></iframe>
               </div>
             </div>
           <?php } ?>
         </article>
 
+        <?php if (!empty($faq_items)) { ?>
+          <article id="faq" class="pd-sec reveal">
+            <span class="eyebrow">Frequently Asked Question</span>
+            <h2 class="serif">Your Questions, <em class="gold-text">Answered.</em></h2>
+            <div class="dre-faq-section">
+              <div class="dre-faq-container">
+                <div class="dre-faq-list">
+                  <?php foreach ($faq_items as $fq) { ?>
+                    <details class="dre-faq-item">
+                      <summary>
+                        <span><?= e($fq['q']) ?></span>
+                        <span class="dre-faq-icon"></span>
+                      </summary>
+                      <div class="dre-faq-answer"><?= nl2br(e($fq['a'])) ?></div>
+                    </details>
+                  <?php } ?>
+                </div>
+              </div>
+            </div>
+          </article>
+        <?php } ?>
+
         <span id="contact" aria-hidden="true"></span>
-        <article id="enquire" class="pd-sec reveal">
+        <article id="enquire" class="pd-sec reveal<?= !empty($faq_items) ? ' pd-sec-n' : '' ?>">
           <div class="enq glass acc-edge">
             <div>
               <span class="eyebrow">Book a viewing</span>
@@ -243,8 +286,13 @@
               <input class="form-control" name="email" type="email" placeholder="Your email" autocomplete="email" />
               <input class="form-control" name="message" placeholder="Your message"
                 value="I'd like to view <?= e($property['name']) ?> (REF <?= e($property['reference']) ?>)." />
+              <input type="hidden" name="prop_name" value="<?= e($property['name']) ?>" />
+              <input type="hidden" name="prop_location" value="<?= e($property['location'] ?? $property['community'] ?? '') ?>" />
+              <input type="hidden" name="prop_bedroom" value="<?= e($property['beds_label'] ?? '') ?>" />
+              <input type="hidden" name="download_type" value="Rent Property Enquiry" />
               <input type="hidden" name="page_url" value="<?= e($property['url']) ?>" />
-              <button class="btn btn-gold" style="justify-content: center">Request a viewing</button>
+              <div class="err" id="ctaFormErr" role="alert"></div>
+              <button type="submit" class="btn btn-gold" style="justify-content: center">Request a viewing</button>
             </form>
           </div>
         </article>

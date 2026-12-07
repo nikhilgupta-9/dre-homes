@@ -38,7 +38,7 @@ $page = [
     'active' => 'properties',
     'title' => $property['name'] . ' | DRE Homes',
     'description' => $property['meta']['meta_description'],
-    'css' => ['assets/css/pages/ready-to-move-in-single.css?v=2'],
+    'css' => ['assets/css/pages/ready-to-move-in-single.css?v=3'],
 ];
 
 include('common/header.php');
@@ -89,10 +89,35 @@ include('common/header.php');
     <section class="pd-body">
       <div class="wrap pd-grid">
         <div class="pd-main">
+<?php
+$faq_items = !empty($property['faqs']) ? $property['faqs'] : array_values(array_filter([
+  $property['location'] !== '' ? [
+    'q' => 'Where is ' . $property['name'] . ' located?',
+    'a' => $property['name'] . ' is located in ' . $property['location'] . '.',
+  ] : null,
+  ($property['beds'] !== '' || $property['type'] !== '') ? [
+    'q' => 'What types of units are available at ' . $property['name'] . '?',
+    'a' => $property['name'] . ' offers ready-to-move-in ' . ($property['beds'] !== '' ? $property['beds'] : ($property['type'] ?: 'residences')) . ($property['price'] > 1000 ? ', starting from ' . $property['price_label'] : '') . '.',
+  ] : null,
+  $property['developer'] !== '' ? [
+    'q' => 'Who is the developer of ' . $property['name'] . '?',
+    'a' => $property['name'] . ' is developed by ' . $property['developer'] . '.',
+  ] : null,
+  !empty($property['amenities']) ? [
+    'q' => 'What amenities are available to residents?',
+    'a' => 'Residents can enjoy amenities including ' . implode(', ', array_slice(array_column($property['amenities'], 'name'), 0, 5)) . (count($property['amenities']) > 5 ? ', and more.' : '.'),
+  ] : null,
+  [
+    'q' => 'Is ' . $property['name'] . ' ready for immediate handover?',
+    'a' => 'Yes, ' . $property['name'] . ' is ready to move in. You can schedule a private viewing or request the brochure using the form below.',
+  ],
+]));
+?>
           <div class="pd-tabs glass" id="pdTabs">
             <a href="#overview" class="on">Overview</a>
             <?php if (!empty($property['amenities'])) { ?><a href="#amenities">Amenities</a><?php } ?>
             <?php if (!empty($property['location_available'])) { ?><a href="#location">Location</a><?php } ?>
+            <?php if (!empty($faq_items)) { ?><a href="#faq">FAQ</a><?php } ?>
             <a href="#enquire">Enquire</a>
           </div>
 
@@ -140,16 +165,12 @@ include('common/header.php');
             <div class="loc-grid">
 <?php if ($property['map_url'] !== '') { ?>
               <div class="map-wrap glass" id="mapWrap">
-                <button
-                  class="map-load"
-                  id="mapLoad"
-                  data-map="<?= e($property['map_url']) ?>"
-                >
-                  <svg viewBox="0 0 24 24" fill="currentColor" width="28" height="28">
-                    <path d="M12 2a7 7 0 00-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"></path>
-                  </svg>
-                  <b>Load interactive map</b><small>Google Maps</small>
-                </button>
+                <iframe
+                  src="<?= e($property['map_url']) ?>"
+                  referrerpolicy="no-referrer-when-downgrade"
+                  allowfullscreen
+                  title="<?= e($property['name'] ?? 'Property') ?> location map"
+                ></iframe>
               </div>
 <?php } ?>
               
@@ -160,8 +181,30 @@ include('common/header.php');
 
           
 
+<?php if (!empty($faq_items)) { ?>
+          <article id="faq" class="pd-sec reveal">
+            <span class="eyebrow">Frequently Asked Question</span>
+            <h2 class="serif">Your Questions, <em class="gold-text">Answered.</em></h2>
+            <div class="dre-faq-section">
+              <div class="dre-faq-container">
+                <div class="dre-faq-list">
+<?php foreach ($faq_items as $fq) { ?>
+                  <details class="dre-faq-item">
+                    <summary>
+                      <span><?= e($fq['q']) ?></span>
+                      <span class="dre-faq-icon"></span>
+                    </summary>
+                    <div class="dre-faq-answer"><?= nl2br(e($fq['a'])) ?></div>
+                  </details>
+<?php } ?>
+                </div>
+              </div>
+            </div>
+          </article>
+<?php } ?>
+
           <span id="contact" aria-hidden="true"></span>
-          <article id="enquire" class="pd-sec reveal">
+          <article id="enquire" class="pd-sec reveal<?= !empty($faq_items) ? ' pd-sec-n' : '' ?>">
             <div class="enq glass acc-edge">
               <div>
                 <span class="eyebrow">Ready to view?</span>
@@ -181,10 +224,36 @@ include('common/header.php');
                 />
                 <input
                   type="hidden"
+                  name="prop_name"
+                  value="<?= e($property['name']) ?>"
+                />
+                <input
+                  type="hidden"
+                  name="prop_location"
+                  value="<?= e($property['location'] ?? '') ?>"
+                />
+                <input
+                  type="hidden"
+                  name="prop_bedroom"
+                  value="<?= e($property['beds'] ?? '') ?>"
+                />
+                <input
+                  type="hidden"
+                  name="developer"
+                  value="<?= e($property['developer'] ?? '') ?>"
+                />
+                <input
+                  type="hidden"
+                  name="download_type"
+                  value="Ready Property Enquiry"
+                />
+                <input
+                  type="hidden"
                   name="page_url"
                   value="<?= e($property['url']) ?>"
                 />
-                <button class="btn btn-gold" style="justify-content: center">Request viewing</button>
+                <div class="err" id="ctaFormErr" role="alert"></div>
+                <button type="submit" class="btn btn-gold" style="justify-content: center">Request viewing</button>
               </form>
             </div>
           </article>
@@ -203,18 +272,36 @@ include('common/header.php');
               <li><span>Bedrooms</span><b><?= e($property['beds']) ?></b></li>
               <li><span>Handover</span><b>Ready to move in</b></li>
             </ul>
-            <div class="sc-dl">
-              <button class="btn btn-gold" data-dl="Brochure">
+<?php
+$has_brochure = true;
+$has_payplan = !empty($property['payplan_url']);
+$has_floorplan = !empty($property['floorplan_url']);
+$dl_count = ($has_brochure ? 1 : 0) + ($has_payplan ? 1 : 0) + ($has_floorplan ? 1 : 0);
+if ($dl_count > 0) { ?>
+            <div class="sc-dl"<?= $dl_count === 1 ? ' style="grid-template-columns:1fr"' : '' ?>>
+<?php if ($has_brochure) { ?>
+              <button type="button" class="btn btn-gold" data-dl="Brochure"<?= !empty($property['brochure_url']) ? ' data-file="' . e($property['brochure_url']) . '"' : '' ?>>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
                   <path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg
                 >Brochure
               </button>
-              <button class="btn btn-glass" data-dl="Payment Plan">
+<?php } ?>
+<?php if ($has_payplan) { ?>
+              <button type="button" class="btn btn-glass" data-dl="Payment Plan" data-file="<?= e($property['payplan_url']) ?>">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
                   <path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg
                 >Payment plan
               </button>
+<?php } ?>
+<?php if ($has_floorplan) { ?>
+              <button type="button" class="btn btn-glass" data-dl="Floor Plan" data-file="<?= e($property['floorplan_url']) ?>"<?= $dl_count === 3 ? ' style="grid-column:1 / -1"' : '' ?>>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">
+                  <path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path></svg
+                >Floor plan
+              </button>
+<?php } ?>
             </div>
+<?php } ?>
             <div class="sc-ct">
               <a
                 class="btn btn-glass sc-wa"
@@ -291,20 +378,27 @@ include('common/header.php');
     </dialog>
 
     <dialog class="dl glass" id="dl" aria-label="Download">
-      <form id="dlForm" data-done="A DRE advisor will send it to you shortly.">
+      <form class="form" id="dlForm" data-done="A DRE advisor will send it to you shortly." novalidate="">
         <button type="button" class="sv-x" id="dlX" aria-label="Close">×</button>
-        <span class="eyebrow" id="dlEy">Download</span>
-        <h2 class="serif">Get the <em class="gold-text" id="dlT">brochure</em></h2>
-        <p class="lead"><?= e($property['name']) ?><?php if ($property['developer'] !== '') { ?> · <?= e($property['developer']) ?><?php } ?></p>
-        <input name="name" placeholder="Your name" required="" />
-        <input id="dlPhone" name="phone" type="tel" placeholder="Your phone" required="" />
-        <input type="hidden" name="phone_full" id="dlPhoneFull" />
-        <div class="err" id="dlPhoneErr" role="alert">Please enter a valid phone number.</div>
-        <input name="email" type="email" placeholder="Your email (we will send the file here)" required="" />
-        <input type="hidden" name="item" id="dlItem" value="Brochure" />
-        <input type="hidden" name="project" value="<?= e($property['name']) ?>" />
-        <input type="hidden" name="page_url" value="<?= e($property['url']) ?>" />
-        <button class="btn btn-gold" style="justify-content: center; margin-top: 6px">Send me the file</button>
+        <div class="dl-fields" id="dlFields">
+          <span class="eyebrow" id="dlEy">Download</span>
+          <h2 class="serif">Get the <em class="gold-text" id="dlT">brochure</em></h2>
+          <p class="lead"><?= e($property['name']) ?><?php if ($property['developer'] !== '') { ?> · <?= e($property['developer']) ?><?php } ?></p>
+          <input name="name" placeholder="Your name" autocomplete="name" required="" />
+          <input id="dlPhone" name="phone" type="tel" placeholder="Your phone" autocomplete="tel" required="" />
+          <input type="hidden" name="phone_full" id="dlPhoneFull" />
+          <div class="err" id="dlPhoneErr" role="alert">Please enter a valid phone number.</div>
+          <input name="email" type="email" placeholder="Your email (we will send the file here)" autocomplete="email" required="" />
+          <div class="err" id="dlFormErr" role="alert"></div>
+          <input type="hidden" name="item" id="dlItem" value="Brochure" />
+          <input type="hidden" name="project" value="<?= e($property['name']) ?>" />
+          <input type="hidden" name="prop_location" value="<?= e($property['location'] ?? '') ?>" />
+          <input type="hidden" name="prop_bedroom" value="<?= e($property['beds'] ?? '') ?>" />
+          <input type="hidden" name="developer" value="<?= e($property['developer'] ?? '') ?>" />
+          <input type="hidden" name="page_url" value="<?= e($property['url']) ?>" />
+          <button type="submit" class="btn btn-gold" style="justify-content: center; margin-top: 6px">Send me the file</button>
+        </div>
+        <div class="dl-done" id="dlDone" hidden></div>
       </form>
     </dialog>
 

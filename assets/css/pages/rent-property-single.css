@@ -1127,3 +1127,101 @@ dialog.glass {
   margin: auto;
   height: fit-content;
 }
+
+.dre-faq-container {
+  width: 100%;
+  max-width: 1300px;
+  margin: 0 auto;
+}
+.dre-faq-item {
+  border-bottom: 1px solid rgb(216 203 188 / .25);
+  margin: 0;
+  padding-bottom: 15px;
+  outline: none;
+}
+.pd-sec-n {
+  border-top: none;
+}
+.dre-faq-item summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 15px 5px;
+  color: var(--text, #e8e4e3);
+  font-size: 19px;
+  font-weight: 400;
+  transition: color 0.3s ease;
+}
+.dre-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+.dre-faq-item summary:hover {
+  color: var(--acc, #ab9889);
+}
+.dre-faq-icon {
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  border: 1px solid rgb(216 203 188 / .4);
+  border-radius: 50%;
+  position: relative;
+}
+.dre-faq-icon::before,
+.dre-faq-icon::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12px;
+  height: 1px;
+  background: var(--acc, #ab9889);
+  transform: translate(-50%, -50%);
+  transition: transform 0.3s ease;
+}
+.dre-faq-icon::after {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.dre-faq-item[open] .dre-faq-icon::after {
+  transform: translate(-50%, -50%) rotate(0deg);
+}
+.dre-faq-answer {
+  color: var(--muted, #aaa39d);
+  font-size: 16px;
+  line-height: 1.8;
+  max-width: 850px;
+  padding: 0 55px 0 5px;
+  margin: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  will-change: height;
+}
+.dre-faq-item:not([open]) .dre-faq-answer {
+  height: 0;
+}
+.dre-faq-item[open] .dre-faq-answer {
+  overflow: hidden;
+}
+@media (max-width: 767px) {
+  .dre-faq-section {
+    padding: 12px 0 0;
+  }
+  .dre-faq-container {
+    width: 100%;
+  }
+  .dre-faq-item summary {
+    font-size: 16px;
+    padding: 20px 2px;
+  }
+  .dre-faq-icon {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+  }
+  .dre-faq-answer {
+    font-size: 14px;
+    padding: 0 35px 20px 2px;
+  }
+}

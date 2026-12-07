@@ -16,6 +16,52 @@ $dre_current_page = basename($_SERVER['PHP_SELF']);
 $dre_login_type = (int) ($_SESSION['login_type'] ?? 0);
 $dre_edit = '?edit=' . base64_encode(1);
 $dre_listing_extras = ['manage-gallery.php', 'add-gallery.php', 'edit-gallery.php', 'manage-faq.php', 'add-faq.php', 'edit-faq.php', 'manage-payplan.php', 'add-payplan.php', 'edit-payplan.php'];
+$dre_offplan_extras = [];
+$dre_buy_extras = [];
+$dre_rent_extras = [];
+
+if (in_array($dre_current_page, $dre_listing_extras, true)) {
+	$dre_proj_id = intval($_GET['proj_id'] ?? ($_POST['proj_id'] ?? ($_GET['id'] ?? 0)));
+	$dre_proj_type_id = 0;
+	if ($dre_proj_id <= 0 && !empty($_GET['edit']) && isset($conn) && $conn instanceof mysqli) {
+		$dre_edit_id = intval($_GET['edit']);
+		$dre_lookup_map = [
+			'edit-faq.php' => ['tbl_proj_faq', 'proj_faq_id'],
+			'edit-gallery.php' => ['tbl_proj_gallery', 'proj_gallery_id'],
+			'edit-payplan.php' => ['tbl_proj_payplan', 'proj_payplan_id'],
+		];
+		if ($dre_edit_id > 0 && isset($dre_lookup_map[$dre_current_page])) {
+			[$dre_tbl, $dre_pk] = $dre_lookup_map[$dre_current_page];
+			if ($dre_st = mysqli_prepare($conn, "SELECT proj_id FROM {$dre_tbl} WHERE {$dre_pk} = ? LIMIT 1")) {
+				mysqli_stmt_bind_param($dre_st, 'i', $dre_edit_id);
+				mysqli_stmt_execute($dre_st);
+				$dre_res = mysqli_stmt_get_result($dre_st);
+				if ($dre_res && ($dre_row = mysqli_fetch_assoc($dre_res))) {
+					$dre_proj_id = (int) ($dre_row['proj_id'] ?? 0);
+				}
+				mysqli_stmt_close($dre_st);
+			}
+		}
+	}
+	if ($dre_proj_id > 0 && isset($conn) && $conn instanceof mysqli) {
+		if ($dre_st = mysqli_prepare($conn, 'SELECT prj_type_id FROM tbl_proj WHERE prj_id = ? LIMIT 1')) {
+			mysqli_stmt_bind_param($dre_st, 'i', $dre_proj_id);
+			mysqli_stmt_execute($dre_st);
+			$dre_res = mysqli_stmt_get_result($dre_st);
+			if ($dre_res && ($dre_row = mysqli_fetch_assoc($dre_res))) {
+				$dre_proj_type_id = (int) ($dre_row['prj_type_id'] ?? 0);
+			}
+			mysqli_stmt_close($dre_st);
+		}
+	}
+	if ($dre_proj_type_id === 7) {
+		$dre_buy_extras = $dre_listing_extras;
+	} elseif ($dre_proj_type_id === 8) {
+		$dre_rent_extras = $dre_listing_extras;
+	} else {
+		$dre_offplan_extras = $dre_listing_extras;
+	}
+}
 
 $dre_menu = [
 	'Overview' => [
@@ -26,10 +72,10 @@ $dre_menu = [
 	],
 
 	'Properties' => [
-		['Off-plan Projects', 'bi-buildings', 'manage-project.php', array_merge(['manage-project.php', 'add-project.php', 'edit-project.php'], $dre_listing_extras)],
+		['Off-plan Projects', 'bi-buildings', 'manage-project.php', array_merge(['manage-project.php', 'add-project.php', 'edit-project.php'], $dre_offplan_extras)],
 		['Import from GenieMap', 'bi-geo-alt', 'import-geniemap.php', ['import-geniemap.php']],
-		['Properties for Sale', 'bi-house-door', 'manage-buy-project.php', array_merge(['manage-buy-project.php', 'add-buy-project.php', 'edit-buy-project.php'], $dre_listing_extras)],
-		['Properties for Rent', 'bi-key', 'manage-rent-project.php', array_merge(['manage-rent-project.php', 'edit-rent-project.php'], $dre_listing_extras)],
+		['Properties for Sale', 'bi-house-door', 'manage-buy-project.php', array_merge(['manage-buy-project.php', 'add-buy-project.php', 'edit-buy-project.php'], $dre_buy_extras)],
+		['Properties for Rent', 'bi-key', 'manage-rent-project.php', array_merge(['manage-rent-project.php', 'add-rent-project.php', 'edit-rent-project.php'], $dre_rent_extras)],
 		['Pending Work', 'bi-hourglass-split', 'manage-pending-work-project.php', ['manage-pending-work-project.php']],
 		['Developers', 'bi-building', [
 			['All Developers', 'manage-developer.php', ['manage-developer.php', 'add-developer.php', 'edit-developer.php']],

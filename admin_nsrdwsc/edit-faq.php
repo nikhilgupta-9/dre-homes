@@ -1,38 +1,34 @@
 <?php 
 include('db/config.php');
-include('includes/header.php');
 include ('lock2.php');
 
-
-
-$id=intval($_GET['edit']);
+$id=intval($_GET['edit'] ?? 0);
+$proj_id=intval($_GET['id'] ?? 0);
 if(isset($_POST['update_faq']))
 {
+   $faq_heading=trim((string)($_POST['faq_heading'] ?? ''));
+   $faq_descp=trim((string)($_POST['faq_descp'] ?? ''));
+   $is_active=!empty($_POST['is_active']) ? '1' : '2';
 
-   $faq_heading=$_POST['faq_heading'];
-   $faq_descp=$_POST['faq_descp'];
-   $is_active=(prepStr($_POST['is_active']!='' ? 1 : 2));
-   
+   $stmt = mysqli_prepare($conn, "UPDATE tbl_proj_faq SET proj_id = ?, faq_heading = ?, faq_descp = ?, is_active = ?, tstp = ? WHERE proj_faq_id = ?");
+   mysqli_stmt_bind_param($stmt, "issssi", $proj_id, $faq_heading, $faq_descp, $is_active, $date, $id);
+   $ok = mysqli_stmt_execute($stmt);
+   mysqli_stmt_close($stmt);
 
-      $query=mysqli_query($conn,"update tbl_proj_faq
-                                        SET proj_id=".$_GET['id'].",
-                                        faq_heading='$faq_heading',
-                                        faq_descp='$faq_descp',
-                                        is_active='$is_active',
-                                        tstp='$date' where proj_faq_id='$id'");
-
-
-      if($query)
-      {
-
-        header('Location:manage-faq.php?proj_id='.$_GET['id'].'');
-      }
-
-
-
+   if($ok)
+   {
+     header('Location: ' . BASE_URL . 'manage-faq.php?proj_id=' . $proj_id);
+     exit;
+   }
 }
 
-$details=mysqli_fetch_array(mysqli_query($conn,"select * from tbl_proj_faq where proj_faq_id=$_GET[edit]"));
+include('includes/header.php');
+
+$qst = mysqli_prepare($conn, "SELECT * FROM tbl_proj_faq WHERE proj_faq_id = ?");
+mysqli_stmt_bind_param($qst, "i", $id);
+mysqli_stmt_execute($qst);
+$details = mysqli_fetch_assoc(mysqli_stmt_get_result($qst)) ?: [];
+mysqli_stmt_close($qst);
 
 ?>
 	<!--begin::Body-->
@@ -155,8 +151,7 @@ $details=mysqli_fetch_array(mysqli_query($conn,"select * from tbl_proj_faq where
 
 
 <!--begin::Form-->
-<form action="" enctype="multipart/form-data" method="post"  id
-="category-frm">
+<form action="<?=BASE_URL?>edit-faq.php?edit=<?=$id?>&id=<?=$proj_id?>" enctype="multipart/form-data" method="post" id="category-frm" onsubmit="if (window.tinymce) tinymce.triggerSave();">
 <div class="card-body">
 
 <div class="form-group">

@@ -368,6 +368,8 @@ function loadIntlTelInput() {
 
   return intlTelInputLoadPromise;
 }
+window.__dreDetectCountry = detectCountry;
+window.__dreLoadIntlTelInput = loadIntlTelInput;
 if (phoneEl && lazyIntlTelInput) {
   phoneEl.addEventListener("focusin", () => {
   loadIntlTelInput().catch((error) => console.error(error));
@@ -386,11 +388,62 @@ if (phoneEl && lazyIntlTelInput) {
 } else if (window.intlTelInput && phoneEl) {
   initializePhoneInput();
 }
-if (ctaForm) ctaForm.addEventListener("submit", (e) => {
+if (ctaForm) {
+  ["name", "email"].forEach((fieldName) => {
+    const inp = ctaForm.querySelector(`[name="${fieldName}"]`);
+    if (inp) {
+      inp.addEventListener("input", () => {
+        inp.classList.remove("bad");
+        const box = document.getElementById("ctaFormErr");
+        if (box) {
+          box.classList.remove("on");
+          box.textContent = "";
+        }
+      });
+    }
+  });
+  ctaForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target;
+  const errBox = document.getElementById("ctaFormErr");
+  const showErr = (msg) => {
+    if (errBox) {
+      errBox.textContent = msg;
+      errBox.classList.add("on");
+    } else {
+      alert(msg);
+    }
+  };
+  if (errBox) {
+    errBox.classList.remove("on");
+    errBox.textContent = "";
+  }
+  const nameIn = f.querySelector('[name="name"]');
+  if (nameIn && !nameIn.value.trim()) {
+    nameIn.classList.add("bad");
+    showErr("Please enter your name.");
+    nameIn.focus();
+    return;
+  }
+  if (nameIn) nameIn.classList.remove("bad");
+  const emailIn = f.querySelector('[name="email"]');
+  if (emailIn && emailIn.value.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailIn.value.trim())) {
+    emailIn.classList.add("bad");
+    showErr("Please enter a valid email address.");
+    emailIn.focus();
+    return;
+  }
+  if (emailIn) emailIn.classList.remove("bad");
+  if (!phoneEl.value.trim()) {
+    phoneEl.classList.add("bad");
+    const pErr = document.getElementById("ctaPhoneErr");
+    if (pErr) pErr.classList.add("on");
+    phoneEl.focus();
+    return;
+  }
+  const getSubmitBtn = () => f.querySelector('button[type="submit"], button:not([type])');
   if (lazyIntlTelInput && phoneEl.value.trim() && !iti) {
-  const btn = f.querySelector("button");
+  const btn = getSubmitBtn();
   const originalText = btn ? btn.innerHTML : "";
   if (btn) {
     btn.disabled = true;
@@ -424,11 +477,17 @@ if (ctaForm) ctaForm.addEventListener("submit", (e) => {
     phoneEl.focus();
     return;
   }
-  const fullPhone = iti ? iti.getNumber() : phoneEl.value.trim();
+  let fullPhone = iti ? iti.getNumber() : "";
+  if (!fullPhone && iti && phoneEl.value.trim()) {
+    const dc = iti.getSelectedCountryData?.().dialCode;
+    const raw = phoneEl.value.trim();
+    fullPhone = dc && !raw.startsWith("+") ? `+${dc} ${raw}` : raw;
+  }
+  if (!fullPhone) fullPhone = phoneEl.value.trim();
   const hiddenPhone = document.getElementById("ctaPhoneFull");
   if (hiddenPhone) hiddenPhone.value = fullPhone;
 
-  const btn = f.querySelector("button");
+  const btn = getSubmitBtn();
   const origText = btn ? btn.innerHTML : "Request a call back";
   if (btn) {
     btn.disabled = true;
@@ -436,12 +495,12 @@ if (ctaForm) ctaForm.addEventListener("submit", (e) => {
   }
 
   const formData = new FormData(f);
-  formData.append("phone", fullPhone);
-  formData.append("phone_full", fullPhone);
-  formData.append("page_url", window.location.href);
-  formData.append("channel", "Website");
-  formData.append("leads_nature", "Fresh Lead - Private Consultation");
-  formData.append("download_type", "Consultation CTA Form");
+  formData.set("phone", fullPhone);
+  formData.set("phone_full", fullPhone);
+  if (!formData.get("page_url")) formData.set("page_url", window.location.href);
+  if (!formData.get("channel")) formData.set("channel", "Website");
+  if (!formData.get("leads_nature")) formData.set("leads_nature", "Fresh Lead - Private Consultation");
+  if (!formData.get("download_type")) formData.set("download_type", "Consultation CTA Form");
 
   const ajaxUrl = (typeof base_url !== "undefined" ? base_url : "/") + "ajax/offplan_frm.php";
 
@@ -451,10 +510,10 @@ if (ctaForm) ctaForm.addEventListener("submit", (e) => {
   })
     .then(r => r.json())
     .then(res => {
-      if (res.status === "success") {
+      if (res && res.status === "success") {
         f.innerHTML = "<p class='serif' style='font-size:26px;color:var(--gold,#d4af37);padding:20px 0;'>Thank you — an advisor will be in touch shortly.</p>";
       } else {
-        alert(res.msg || "There was an error submitting your request. Please try again.");
+        showErr((res && res.msg) || "There was an error submitting your request. Please try again.");
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = origText;
@@ -462,17 +521,14 @@ if (ctaForm) ctaForm.addEventListener("submit", (e) => {
       }
     })
     .catch(() => {
-      if (!lazyIntlTelInput) {
-        f.innerHTML = "<p class='serif' style='font-size:26px;color:var(--gold,#d4af37);padding:20px 0;'>Thank you — an advisor will be in touch shortly.</p>";
-        return;
-      }
-      alert("We could not submit your request. Please check your connection and try again.");
+      showErr("We could not submit your request. Please check your connection and try again.");
       if (btn) {
         btn.disabled = false;
         btn.innerHTML = origText;
       }
     });
-});
+  });
+}
 
 /* ---- About: video modal ---- */
 (function () {

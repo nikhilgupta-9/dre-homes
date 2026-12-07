@@ -181,6 +181,7 @@ include('common/header.php');
               <!-- <span class="badge">Ready</span> -->
               <span class="oc-loc"><svg viewBox="0 0 24 24" fill="currentColor" width="14" height="14"><path d="M12 2a7 7 0 00-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"></path></svg><?= e($p['location']) ?></span>
             </a>
+            <button type="button" class="oc-fav" data-u="<?= e($p['slug']) ?>" aria-pressed="false" aria-label="Save <?= e($p['name']) ?> to your wishlist">♡</button>
             <div class="oc-b">
               <span class="oc-dev"><?= e($p['developer']) ?></span>
               <h3><a href="<?= e($p['url']) ?>"><?= e($p['name']) ?></a></h3>
@@ -207,14 +208,17 @@ include('common/header.php');
 <?php } ?>
         </div>
 
-        <div class="empty glass" id="opEmpty" hidden="">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
+        <div class="op-empty glass" id="opEmpty" hidden="">
+          <svg viewBox="0 0 24 24" width="38" height="38" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path></svg>
           <h3>No ready properties match those filters</h3>
           <p>Try widening your price range, choosing another developer, or clearing filters.</p>
-          <button class="btn btn-gold" id="emptyReset" type="button">Reset all filters</button>
+          <div class="story-cta" style="justify-content: center">
+            <button class="btn btn-glass" id="emptyClear" type="button">Reset all filters</button>
+            <a class="btn btn-gold" href="#contact">Ask a specialist →</a>
+          </div>
         </div>
 
-        <nav class="pager" id="pager" aria-label="Ready properties pagination"></nav>
+        <div class="pager" id="pager" role="navigation" aria-label="Ready properties pagination"></div>
       </div>
     </section>
 

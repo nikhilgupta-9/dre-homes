@@ -395,6 +395,7 @@ function db_query($sql, $params = [])
 	return $result === false ? true : $result;
 }
 
+
 function db_row($sql, $params = [])
 {
 	$result = db_query($sql, $params);
@@ -1699,6 +1700,29 @@ function property_redirect_nocache($url, $status = 302)
 	exit;
 }
 
+// Active FAQs for a project (Admin > manage-faq.php -> tbl_proj_faq)
+function get_project_faqs($proj_id)
+{
+	$proj_id = (int) $proj_id;
+	if ($proj_id <= 0) {
+		return [];
+	}
+	$faqs = [];
+	foreach (db_all("SELECT faq_heading, faq_descp FROM tbl_proj_faq WHERE proj_id = ? AND is_active = '1' ORDER BY proj_faq_id ASC", [$proj_id]) as $fq) {
+		$q = trim(plain_text((string) ($fq['faq_heading'] ?? '')));
+		$raw_a = str_ireplace(['<br>', '<br/>', '<br />', '</p>', '</li>'], "\n", (string) ($fq['faq_descp'] ?? ''));
+		$raw_a = html_entity_decode(strip_tags($raw_a), ENT_QUOTES, 'UTF-8');
+		$raw_a = str_replace(["\r\n", "\r", "\xC2\xA0"], ["\n", "\n", ' '], $raw_a);
+		$raw_a = preg_replace('/[^\S\n]+/u', ' ', $raw_a);
+		$raw_a = preg_replace('/ *\n+ */', "\n", $raw_a);
+		$a = trim((string) $raw_a);
+		if ($q !== '' && $a !== '') {
+			$faqs[] = ['q' => $q, 'a' => $a];
+		}
+	}
+	return $faqs;
+}
+
 // One off-plan (or commercial) project for the detail page (/property/<slug>), everything the page prints, or [] when not found
 function get_offplan_project($slug)
 {
@@ -1775,6 +1799,9 @@ function get_offplan_project($slug)
 		}
 	}
 
+	// Project FAQs (Admin > Manage FAQ / tbl_proj_faq)
+	$faqs = get_project_faqs($id);
+
 	// Logo: the project's own logo, else the developer's (only when the file exists)
 	$logo = project_media_url('dev', $project['proj_dev_img']);
 	$dev_logo = trim((string) $project['dev_img']);
@@ -1850,6 +1877,12 @@ function get_offplan_project($slug)
 		'payment_plan' => $payment_plan,
 		'photos' => $photos,
 		'side_photos' => $side,
+		'brochure' => trim((string) ($project['proj_brochure'] ?? '')),
+		'payplan' => trim((string) ($project['proj_payplan'] ?? '')),
+		'floorplan' => trim((string) ($project['proj_floorplan'] ?? '')),
+		'brochure_url' => project_media_url('pdf', $project['proj_brochure'] ?? ''),
+		'payplan_url' => project_media_url('pdf', $project['proj_payplan'] ?? ''),
+		'floorplan_url' => project_media_url('pdf', $project['proj_floorplan'] ?? ''),
 		'location_img' => $location_img,
 		'masterplan_img' => $masterplan_img,
 		'overview' => $overview,
@@ -1857,6 +1890,7 @@ function get_offplan_project($slug)
 		'overview_first_html' => $overview_first_html,
 		'overview_rest_html' => $overview_rest_html,
 		'amenities' => $amenities,
+		'faqs' => $faqs,
 		'amenities_text' => $amenities_text,
 		'location_text' => $location_text,
 		'masterplan_text' => $masterplan_text,
@@ -2348,6 +2382,7 @@ function get_buy_project($slug)
 		'side_photos' => $side_photos,
 		'features' => $features,
 		'amenities' => $amenities,
+		'faqs' => get_project_faqs($id),
 		'drive_times' => $drive_times,
 		'map_url' => $map_url,
 		'location_title' => $location,
@@ -2864,6 +2899,7 @@ function get_rent_project($slug)
 		'side_photos' => $side_photos,
 		'features' => $features,
 		'amenities' => $amenities,
+		'faqs' => get_project_faqs($id),
 		'drive_times' => $drive_times,
 		'map_url' => $map_url,
 		'location_title' => $location,
@@ -3292,9 +3328,13 @@ function get_international_project($slug)
 		'overview_first_html' => $overview_first_html,
 		'overview_rest_html' => $overview_rest_html,
 		'amenities' => $amenities,
+		'faqs' => get_project_faqs($id),
 		'brochure' => $brochure,
 		'floorplan' => $floorplan,
 		'payplan' => $payplan,
+		'brochure_url' => project_media_url('pdf', $brochure),
+		'floorplan_url' => project_media_url('pdf', $floorplan),
+		'payplan_url' => project_media_url('pdf', $payplan),
 		'map_url' => $map_url,
 		'similar' => $similar,
 		'whatsapp' => international_whatsapp_url($name, $location, $url),
@@ -3683,9 +3723,13 @@ function get_ready_project($slug)
 		'overview_first_html' => $overview_first_html,
 		'overview_rest_html' => $overview_rest_html,
 		'amenities' => $amenities,
+		'faqs' => get_project_faqs($id),
 		'brochure' => $brochure,
 		'floorplan' => $floorplan,
 		'payplan' => $payplan,
+		'brochure_url' => project_media_url('pdf', $brochure),
+		'floorplan_url' => project_media_url('pdf', $floorplan),
+		'payplan_url' => project_media_url('pdf', $payplan),
 		'map_url' => $map_url,
 		'similar' => $similar,
 		'whatsapp' => ready_property_whatsapp_url($name, $price_num, $url),
@@ -7878,4 +7922,28 @@ function get_wishlist_admin_stats($days = 30)
 		'top_properties' => $top_properties,
 		'top_pages' => $top_pages,
 	];
+}
+
+function faq($id) {
+    global $conn; // Aapka existing MySQLi database connection variable
+
+    $faqs = [];
+    $sql = "SELECT `proj_faq_id`, `proj_id`, `faq_heading`, `faq_descp`, `is_active`, `tstp` 
+            FROM `tbl_proj_faq` 
+            WHERE `proj_id` = ? AND `is_active` = 1 
+            ORDER BY `proj_faq_id` ASC";
+
+    $stmt = $conn->prepare($sql);
+    if ($stmt) {
+        $stmt->bind_param("i", $id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+
+        while ($row = $result->fetch_assoc()) {
+            $faqs[] = $row;
+        }
+        $stmt->close();
+    }
+
+    return $faqs;
 }

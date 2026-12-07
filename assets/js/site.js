@@ -769,26 +769,20 @@
   })();
 
   /* =====================================================================
-     Google map: the button says "Load interactive map" — it only loads
-     once clicked, not on page load (the iframe's own JS is heavy enough
-     to noticeably delay first paint if it runs unconditionally).
-     Used by the property detail pages (single-property, buy/rent/ready/international
-     -*-single.php); community-single.php embeds its map directly instead.
+     Google map: fallback auto-mount if any legacy #mapLoad button remains;
+     all property detail pages now embed the lazy-loaded <iframe> directly.
      ===================================================================== */
   (function () {
     const b = $("mapLoad"),
       w = $("mapWrap");
     if (!b || !w || !b.dataset.map) return;
-    b.addEventListener("click", () => {
-      const i = document.createElement("iframe");
-      i.src = b.dataset.map;
-      i.loading = "lazy";
-      i.referrerPolicy = "no-referrer-when-downgrade";
-      i.allowFullscreen = true;
-      i.title = "Map";
-      w.innerHTML = "";
-      w.appendChild(i);
-    });
+    const i = document.createElement("iframe");
+    i.src = b.dataset.map;
+    i.referrerPolicy = "no-referrer-when-downgrade";
+    i.allowFullscreen = true;
+    i.title = "Map";
+    w.innerHTML = "";
+    w.appendChild(i);
   })();
 
   /* =====================================================================
@@ -1236,27 +1230,30 @@
     }
     const dl = $("dl");
     if (dl) {
-      $$("[data-dl]").forEach(
-        (b) =>
-          (b.onclick = () => {
-            $("dlEy").textContent = "Download " + b.dataset.dl;
-            $("dlT").textContent = b.dataset.dl.toLowerCase();
-            if ($("dlItem")) $("dlItem").value = b.dataset.dl;
-            dl.showModal();
-          }),
-      );
-      $("dlX").onclick = () => dl.close();
-      dl.addEventListener("click", (e) => {
-        if (e.target === dl) dl.close();
-      });
       const dlPhoneEl = $("dlPhone");
+      const dlSubmitBtn = $("dlForm")?.querySelector("button[type=submit], button:not([type])");
+      const defaultDlBtnText = dlSubmitBtn ? dlSubmitBtn.textContent : "Send it to me";
       let dlIti = null;
-      if (window.intlTelInput && dlPhoneEl) {
+      let dlFile = "";
+      ["name", "email"].forEach((fn) => {
+        const el = $("dlForm")?.querySelector(`[name="${fn}"]`);
+        if (el) {
+          el.addEventListener("input", () => {
+            el.classList.remove("bad");
+            if ($("dlFormErr")) {
+              $("dlFormErr").classList.remove("on");
+              $("dlFormErr").textContent = "";
+            }
+          });
+        }
+      });
+      const initDlPhone = () => {
+        if (dlIti || !dlPhoneEl || typeof window.intlTelInput !== "function") return dlIti;
         dlIti = intlTelInput(dlPhoneEl, {
           initialCountry: "auto",
-          geoIpLookup: (ok) => (typeof detectCountry === "function" ? detectCountry(ok) : ok("ae")),
+          geoIpLookup: (ok) =>
+            typeof window.__dreDetectCountry === "function" ? window.__dreDetectCountry(ok) : ok("ae"),
           showSelectedDialCode: true,
-          dropdownContainer: document.body,
           nationalMode: true,
           autoPlaceholder: "aggressive",
           utilsScript: "https://cdnjs.cloudflare.com/ajax/libs/intl-tel-input/21.2.7/js/utils.min.js",
@@ -1265,44 +1262,143 @@
           dlPhoneEl.classList.remove("bad");
           if ($("dlPhoneErr")) $("dlPhoneErr").classList.remove("on");
         });
-      }
+        return dlIti;
+      };
+      initDlPhone();
+      $$("[data-dl]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            dlFile = b.dataset.file || "";
+            if ($("dlFields")) $("dlFields").hidden = false;
+            if ($("dlDone")) $("dlDone").hidden = true;
+            if ($("dlFormErr")) {
+              $("dlFormErr").classList.remove("on");
+              $("dlFormErr").textContent = "";
+            }
+            if ($("dlPhoneErr")) $("dlPhoneErr").classList.remove("on");
+            if (dlPhoneEl) dlPhoneEl.classList.remove("bad");
+            $$("#dlForm .bad").forEach((el) => el.classList.remove("bad"));
+            if (dlSubmitBtn) {
+              dlSubmitBtn.disabled = false;
+              dlSubmitBtn.textContent = defaultDlBtnText;
+            }
+            if ($("dlEy")) $("dlEy").textContent = "Download " + b.dataset.dl;
+            if ($("dlT")) $("dlT").textContent = b.dataset.dl.toLowerCase();
+            if ($("dlItem")) $("dlItem").value = b.dataset.dl;
+            dl.showModal();
+            if (!dlIti && typeof window.__dreLoadIntlTelInput === "function") {
+              window.__dreLoadIntlTelInput().then(initDlPhone).catch(() => {});
+            } else {
+              initDlPhone();
+            }
+          }),
+      );
+      $("dlX").onclick = () => dl.close();
+      dl.addEventListener("click", (e) => {
+        if (e.target === dl) dl.close();
+      });
       $("dlForm").addEventListener("submit", (e) => {
         e.preventDefault();
         const f = e.target;
+        const formErr = $("dlFormErr");
+        const showFormErr = (msg) => {
+          if (formErr) {
+            formErr.textContent = msg;
+            formErr.classList.add("on");
+          } else {
+            alert(msg);
+          }
+        };
+        if (formErr) {
+          formErr.classList.remove("on");
+          formErr.textContent = "";
+        }
+        const nameEl = f.querySelector('[name="name"]');
+        const emailEl = f.querySelector('[name="email"]');
+        if (nameEl && !nameEl.value.trim()) {
+          nameEl.classList.add("bad");
+          showFormErr("Please enter your name.");
+          nameEl.focus();
+          return;
+        }
+        if (nameEl) nameEl.classList.remove("bad");
+        if (dlPhoneEl && !dlPhoneEl.value.trim()) {
+          dlPhoneEl.classList.add("bad");
+          if ($("dlPhoneErr")) $("dlPhoneErr").classList.add("on");
+          dlPhoneEl.focus();
+          return;
+        }
         if (dlIti && dlPhoneEl.value.trim() && window.intlTelInputUtils && !dlIti.isValidNumber()) {
           dlPhoneEl.classList.add("bad");
           if ($("dlPhoneErr")) $("dlPhoneErr").classList.add("on");
           dlPhoneEl.focus();
           return;
         }
-        if (dlIti && $("dlPhoneFull")) $("dlPhoneFull").value = dlIti.getNumber();
+        if (emailEl && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailEl.value.trim())) {
+          emailEl.classList.add("bad");
+          showFormErr("Please enter a valid email address.");
+          emailEl.focus();
+          return;
+        }
+        if (emailEl) emailEl.classList.remove("bad");
+        let fullNum = dlIti ? dlIti.getNumber() : "";
+        if (!fullNum && dlIti && dlPhoneEl.value.trim()) {
+          const dc = dlIti.getSelectedCountryData && dlIti.getSelectedCountryData().dialCode;
+          const raw = dlPhoneEl.value.trim();
+          fullNum = dc && !raw.startsWith("+") ? `+${dc} ${raw}` : raw;
+        }
+        if ($("dlPhoneFull")) $("dlPhoneFull").value = fullNum || (dlPhoneEl ? dlPhoneEl.value.trim() : "");
         const btn = f.querySelector("button[type=submit], button:not([type])"),
-          origText = btn ? btn.textContent : "";
+          origText = btn ? btn.textContent : "Send it to me";
         if (btn) {
           btn.disabled = true;
           btn.textContent = "Sending…";
         }
-        const t = $("dlT").textContent;
+        const t = $("dlT") ? $("dlT").textContent : "brochure";
         const endpoint = (typeof base_url !== "undefined" ? base_url : "/") + "ajax/download_frm.php";
-        fetch(endpoint, { method: "POST", body: new FormData(f) })
+        const fd = new FormData(f);
+        if ($("dlPhoneFull") && $("dlPhoneFull").value) fd.set("phone_full", $("dlPhoneFull").value);
+        fetch(endpoint, { method: "POST", body: fd })
           .then((r) => r.json())
           .then((res) => {
             if (res && res.status === "success") {
-              f.innerHTML = `<span class="eyebrow">Thank you</span><h2 class="serif">Your ${esc(t)} is <em class="gold-text">on its way.</em></h2><p class="lead">${esc(f.dataset.done || "A DRE advisor will send it to you shortly.")}</p><button class="btn btn-gold" type="button" onclick="this.closest('dialog').close()" style="justify-content:center">Close</button>`;
+              const fieldsBox = $("dlFields"),
+                doneBox = $("dlDone");
+              let html = "";
+              if (dlFile) {
+                const tmpLink = document.createElement("a");
+                tmpLink.href = dlFile;
+                tmpLink.download = "";
+                tmpLink.target = "_blank";
+                tmpLink.rel = "noopener";
+                document.body.appendChild(tmpLink);
+                tmpLink.click();
+                tmpLink.remove();
+                html = `<span class="eyebrow">Thank you</span><h2 class="serif">Your ${esc(t)} is <em class="gold-text">ready.</em></h2><p class="lead">Your download has started. You can also open or download it directly below.</p><a class="btn btn-gold" href="${esc(dlFile)}" download target="_blank" rel="noopener" style="justify-content:center">Download ${esc(t)}</a><button class="btn btn-glass" type="button" onclick="this.closest('dialog').close()" style="justify-content:center">Close</button>`;
+              } else {
+                html = `<span class="eyebrow">Thank you</span><h2 class="serif">Your ${esc(t)} is <em class="gold-text">on its way.</em></h2><p class="lead">${esc(f.dataset.done || "A DRE advisor will send it to you shortly.")}</p><button class="btn btn-gold" type="button" onclick="this.closest('dialog').close()" style="justify-content:center">Close</button>`;
+              }
+              if (fieldsBox && doneBox) {
+                fieldsBox.hidden = true;
+                doneBox.innerHTML = html;
+                doneBox.hidden = false;
+              } else {
+                f.innerHTML = html;
+              }
               return;
             }
             if (btn) {
               btn.disabled = false;
               btn.textContent = origText;
             }
-            alert((res && res.msg) || "Something went wrong, please try again.");
+            showFormErr((res && res.msg) || "Something went wrong, please try again.");
           })
           .catch(() => {
             if (btn) {
               btn.disabled = false;
               btn.textContent = origText;
             }
-            alert("We could not send your request. Please check your connection and try again.");
+            showFormErr("We could not send your request. Please check your connection and try again.");
           });
       });
     }
@@ -2418,6 +2514,21 @@
     paint();
     return { has: (u) => favs.has(u), toggle };
   }
+  function syncEmptyState(box, hasItems, favOnly) {
+    if (!box) return;
+    box.hidden = hasItems;
+    const h = box.querySelector("h3"),
+      p = box.querySelector("p");
+    if (h && !box.dataset.defH) box.dataset.defH = h.textContent;
+    if (p && !box.dataset.defP) box.dataset.defP = p.textContent;
+    if (!hasItems && favOnly) {
+      if (h) h.textContent = "No saved properties in your wishlist yet.";
+      if (p) p.textContent = "Tap the ♡ heart on any property card to save it here.";
+    } else {
+      if (h && box.dataset.defH) h.textContent = box.dataset.defH;
+      if (p && box.dataset.defP) p.textContent = box.dataset.defP;
+    }
+  }
   /* "More filters" pop-up on the Buy and Off-plan lists */
   function moreFilters() {
     const mb = $("moreBtn"),
@@ -2492,7 +2603,7 @@
       },
       render: (view, shown, st, scroll) => {
         grid.className = "opg" + (st.view === "list" ? " list" : "");
-        $("opEmpty").hidden = view.length > 0;
+        syncEmptyState($("opEmpty"), view.length > 0, st.fav);
         $("rCount").innerHTML = view.length
           ? `Showing <b>${(st.page - 1) * 9 + 1}–${Math.min(st.page * 9, view.length)}</b> of <b>${view.length}</b> ${noun}`
           : "";
@@ -2628,8 +2739,9 @@
       $("favOnly").setAttribute("aria-pressed", false);
       L.draw();
     }
-    $("clearAll").onclick = clearAll;
-    $("emptyClear").onclick = clearAll;
+    if ($("clearAll")) $("clearAll").onclick = clearAll;
+    if ($("emptyClear")) $("emptyClear").onclick = clearAll;
+    if ($("emptyReset")) $("emptyReset").onclick = clearAll;
     const cc = {};
     L.items.forEach((el) => (cc[el.dataset.c] = (cc[el.dataset.c] || 0) + 1));
     const comms = Object.keys(cc).sort((a, b) => cc[b] - cc[a]);
@@ -2775,7 +2887,7 @@
       },
       render: (view, shown, st, scroll) => {
         grid.className = "opg" + (st.view === "list" ? " list" : "");
-        $("opEmpty").hidden = view.length > 0;
+        syncEmptyState($("opEmpty"), view.length > 0, st.fav);
         $("rCount").innerHTML = view.length
           ? `Showing <b>${(st.page - 1) * 9 + 1}–${Math.min(st.page * 9, view.length)}</b> of <b>${view.length}</b> projects`
           : "";
@@ -2851,8 +2963,9 @@
       $("favOnly").setAttribute("aria-pressed", false);
       L.draw();
     }
-    $("clearAll").onclick = clearAll;
-    $("emptyClear").onclick = clearAll;
+    if ($("clearAll")) $("clearAll").onclick = clearAll;
+    if ($("emptyClear")) $("emptyClear").onclick = clearAll;
+    if ($("emptyReset")) $("emptyReset").onclick = clearAll;
     const count = (f) => L.items.reduce((m, el) => ((m[f(el)] = (m[f(el)] || 0) + 1), m), {});
     const dc = count((el) => el.dataset.d),
       lc = count((el) => el.dataset.l || "");
@@ -3910,5 +4023,55 @@ document.addEventListener('DOMContentLoaded', function () {
 
   load();
 })();
+
+/* =====================================================================
+   Project FAQs: smooth height accordion for .dre-faq-item
+   ===================================================================== */
+document.addEventListener("DOMContentLoaded", function () {
+  const items = document.querySelectorAll(".dre-faq-item");
+  if (!items.length) return;
+  function toggleFaq(item, open) {
+    const ans = item.querySelector(".dre-faq-answer");
+    if (!ans) return;
+    const curH = ans.getBoundingClientRect().height;
+    ans.getAnimations().forEach((a) => a.cancel());
+    ans.style.height = curH + "px";
+    if (open) {
+      item.setAttribute("open", "");
+      const targetH = ans.scrollHeight;
+      ans.animate([{ height: curH + "px" }, { height: targetH + "px" }], {
+        duration: 650,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+        fill: "forwards",
+      }).onfinish = () => {
+        ans.style.height = "auto";
+      };
+    } else {
+      ans.animate([{ height: curH + "px" }, { height: "0px" }], {
+        duration: 500,
+        easing: "cubic-bezier(0.4, 0, 0.2, 1)",
+        fill: "forwards",
+      }).onfinish = () => {
+        item.removeAttribute("open");
+        ans.style.height = "0px";
+      };
+    }
+  }
+  items.forEach((item) => {
+    const sum = item.querySelector("summary");
+    const ans = item.querySelector(".dre-faq-answer");
+    if (!sum || !ans) return;
+    item.removeAttribute("open");
+    ans.style.height = "0px";
+    sum.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      const isOpen = item.hasAttribute("open");
+      items.forEach((other) => {
+        if (other !== item && other.hasAttribute("open")) toggleFaq(other, false);
+      });
+      toggleFaq(item, !isOpen);
+    });
+  });
+});
 
 })();

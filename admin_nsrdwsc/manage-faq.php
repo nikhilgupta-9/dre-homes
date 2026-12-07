@@ -1,22 +1,25 @@
 <?php 
 include('db/config.php');
-include('includes/header.php');
 include ('lock2.php');
 
 /*Delete record from tbl_proj_faq start*/
-$proj_id=intval($_GET['proj_id']);
+$proj_id=intval($_GET['proj_id'] ?? ($_GET['id'] ?? 0));
 if(isset($_GET['del']))
 {
-
 $id=intval($_GET['del']);
-$query=mysqli_query($conn,"delete from tbl_proj_faq where proj_faq_id='".$_GET['del']."'");
+$del_st = mysqli_prepare($conn, "DELETE FROM tbl_proj_faq WHERE proj_faq_id = ?");
+mysqli_stmt_bind_param($del_st, "i", $id);
+$ok = mysqli_stmt_execute($del_st);
+mysqli_stmt_close($del_st);
 
-if($query)
+if($ok)
 {
-   header('Location:manage-faq.php?proj_id='.$_GET['id'].'');
+   header('Location:manage-faq.php?proj_id='.$proj_id);
+   exit;
 }
 
 }
+include('includes/header.php');
 
 /*Delete record from tbl_proj_faq end*/
 

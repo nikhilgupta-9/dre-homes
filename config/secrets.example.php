@@ -52,4 +52,12 @@ return [
 		'pass' => 'APP_DB_PASSWORD',
 		'name' => 'APP_DB_NAME',
 	],
+
+	// Google Instant Indexing (Admin > Settings > Instant Indexing). Absolute path to the
+	// Google Cloud service account JSON key, kept outside the web root — see
+	// admin_nsrdwsc/instant-indexing.php for setup instructions. Empty = feature disabled.
+	'google_indexing' => [
+		'service_account_file' => '',
+		'domain' => 'drehomes.com',
+	],
 ];

@@ -973,3 +973,175 @@ function save_user_avatar(array $file)
 	}
 	return $name;
 }
+
+/* ---- Google Instant Indexing (Admin > Settings > Instant Indexing) ---- */
+
+// Decodes the service account JSON key named by secret('google_indexing.service_account_file').
+// Returns null (feature not configured / key unreadable) instead of throwing, so callers
+// can show a friendly "not set up yet" message.
+function google_indexing_service_account()
+{
+	static $account = false;
+	if ($account !== false) {
+		return $account;
+	}
+	$path = (string) secret('google_indexing.service_account_file', '');
+	if ($path === '' || !is_file($path) || !is_readable($path)) {
+		$account = null;
+		return $account;
+	}
+	$data = json_decode((string) file_get_contents($path), true);
+	if (!is_array($data) || empty($data['client_email']) || empty($data['private_key'])) {
+		error_log('Google Indexing: service account file is missing client_email/private_key.');
+		$account = null;
+		return $account;
+	}
+	$account = $data;
+	return $account;
+}
+
+// True once a service account file is configured and readable — lets pages show a
+// setup notice instead of letting every submission fail one by one.
+function google_indexing_is_configured()
+{
+	return google_indexing_service_account() !== null;
+}
+
+// Exchanges the service account key for a short-lived OAuth2 access token via a signed
+// JWT (RFC 7523), using only openssl/cURL — no Google API client library needed for a
+// single endpoint. Cached for the life of the request: a bulk submission of many URLs
+// reuses one token instead of negotiating one per URL.
+function google_indexing_access_token()
+{
+	static $cached = false;
+	if ($cached !== false) {
+		return $cached;
+	}
+
+	$account = google_indexing_service_account();
+	if (!$account) {
+		$cached = ['token' => null, 'error' => 'The Google service account key is not configured.'];
+		return $cached;
+	}
+
+	$now = time();
+	$header = ['alg' => 'RS256', 'typ' => 'JWT'];
+	$claims = [
+		'iss' => $account['client_email'],
+		'scope' => 'https://www.googleapis.com/auth/indexing',
+		'aud' => 'https://oauth2.googleapis.com/token',
+		'iat' => $now,
+		'exp' => $now + 3600,
+	];
+	$b64 = fn($value) => rtrim(strtr(base64_encode(json_encode($value)), '+/', '-_'), '=');
+	$signing_input = $b64($header) . '.' . $b64($claims);
+
+	$signature = '';
+	if (!openssl_sign($signing_input, $signature, $account['private_key'], 'sha256WithRSAEncryption')) {
+		$cached = ['token' => null, 'error' => 'Could not sign the Google service account request.'];
+		return $cached;
+	}
+	$jwt = $signing_input . '.' . rtrim(strtr(base64_encode($signature), '+/', '-_'), '=');
+
+	$ch = curl_init('https://oauth2.googleapis.com/token');
+	curl_setopt_array($ch, [
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_POST => true,
+		CURLOPT_TIMEOUT => 15,
+		CURLOPT_POSTFIELDS => http_build_query([
+			'grant_type' => 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+			'assertion' => $jwt,
+		]),
+	]);
+	$response = curl_exec($ch);
+	$curl_error = curl_error($ch);
+	curl_close($ch);
+
+	$body = json_decode((string) $response, true);
+	if ($curl_error !== '' || !is_array($body) || empty($body['access_token'])) {
+		$message = $curl_error !== '' ? $curl_error : ($body['error_description'] ?? $body['error'] ?? 'Unknown error getting an access token.');
+		error_log('Google Indexing: token request failed - ' . $message);
+		$cached = ['token' => null, 'error' => (string) $message];
+		return $cached;
+	}
+
+	$cached = ['token' => $body['access_token'], 'error' => null];
+	return $cached;
+}
+
+// A URL must be a well-formed https:// link on our own domain before it is ever sent to
+// Google — stops a typo or a pasted competitor URL from being submitted on our behalf.
+function google_indexing_validate_url($url, $domain)
+{
+	$url = trim((string) $url);
+	if ($url === '') {
+		return false;
+	}
+	$parts = parse_url($url);
+	if (!$parts || ($parts['scheme'] ?? '') !== 'https' || empty($parts['host'])) {
+		return false;
+	}
+	$host = strtolower($parts['host']);
+	$domain = strtolower(trim((string) $domain));
+	return $domain !== '' && ($host === $domain || $host === 'www.' . $domain);
+}
+
+// Submits one URL to the Indexing API's urlNotifications:publish endpoint.
+// $type is 'URL_UPDATED' (publish/update) or 'URL_DELETED' (remove from the index).
+// Returns ['ok' => bool, 'http_status' => int, 'message' => string] — never throws, so a
+// bulk submission can keep going past one failed URL.
+function google_indexing_submit_url($url, $type = 'URL_UPDATED')
+{
+	$type = $type === 'URL_DELETED' ? 'URL_DELETED' : 'URL_UPDATED';
+
+	$token = google_indexing_access_token();
+	if (!$token['token']) {
+		return ['ok' => false, 'http_status' => 0, 'message' => $token['error']];
+	}
+
+	$ch = curl_init('https://indexing.googleapis.com/v3/urlNotifications:publish');
+	curl_setopt_array($ch, [
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_POST => true,
+		CURLOPT_TIMEOUT => 20,
+		CURLOPT_HTTPHEADER => [
+			'Authorization: Bearer ' . $token['token'],
+			'Content-Type: application/json',
+		],
+		CURLOPT_POSTFIELDS => json_encode(['url' => $url, 'type' => $type]),
+	]);
+	$response = curl_exec($ch);
+	$curl_error = curl_error($ch);
+	$http_status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	curl_close($ch);
+
+	if ($curl_error !== '') {
+		return ['ok' => false, 'http_status' => 0, 'message' => $curl_error];
+	}
+
+	$body = json_decode((string) $response, true);
+	if ($http_status >= 200 && $http_status < 300) {
+		$notified = $body['urlNotificationMetadata']['latestUpdate']['notifyTime'] ?? null;
+		return ['ok' => true, 'http_status' => $http_status, 'message' => $notified ? ('Submitted. Google notified at ' . $notified . '.') : 'Submitted to Google.'];
+	}
+	$message = $body['error']['message'] ?? ('Google returned HTTP ' . $http_status . '.');
+	return ['ok' => false, 'http_status' => $http_status, 'message' => (string) $message];
+}
+
+// Records one submission (bulk page or the quick "Index now" row action) for the log
+// table shown on Admin > Instant Indexing.
+function log_indexing_submission($conn, $url, $type, $http_status, $message, $submitted_by)
+{
+	$stmt = mysqli_prepare($conn, "INSERT INTO tbl_indexing_log (url, action_type, http_status, response_message, submitted_by) VALUES (?, ?, ?, ?, ?)");
+	mysqli_stmt_bind_param($stmt, 'ssiss', $url, $type, $http_status, $message, $submitted_by);
+	mysqli_stmt_execute($stmt);
+	mysqli_stmt_close($stmt);
+}
+
+// Most recent submissions for the log table on Admin > Instant Indexing.
+function get_indexing_log($conn, $limit = 50)
+{
+	$limit = max(1, min(200, (int) $limit));
+	$result = mysqli_query($conn, "SELECT * FROM tbl_indexing_log ORDER BY created_at DESC LIMIT " . $limit);
+	return $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
+}

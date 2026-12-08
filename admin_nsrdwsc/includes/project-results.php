@@ -116,6 +116,7 @@
 					<div class="dre-proj-actions" role="cell">
 						<a class="dre-icon-btn" href="<?= BASE_URL ?>edit-project.php?edit=<?= base64_encode($id) ?>" title="Edit" aria-label="Edit <?= proj_e($row['proj_name']) ?>"><i class="bi bi-pencil"></i></a>
 						<a class="dre-icon-btn" href="<?= proj_e($view_url) ?>" target="_blank" rel="noopener" title="<?= $is_live ? 'View on the website' : 'Hidden projects do not open on the website' ?>" aria-label="View <?= proj_e($row['proj_name']) ?> on the website"><i class="bi bi-box-arrow-up-right"></i></a>
+						<button type="button" class="dre-icon-btn dre-index-now" data-url="<?= proj_e($view_url) ?>" data-csrf="<?= proj_e($_SESSION['admin_csrf']) ?>" title="Index now (Google)" aria-label="Ask Google to index <?= proj_e($row['proj_name']) ?> now"><i class="bi bi-google"></i></button>
 						<div class="dropdown">
 							<button type="button" class="dre-icon-btn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="More" aria-label="More actions for <?= proj_e($row['proj_name']) ?>"><i class="bi bi-three-dots"></i></button>
 							<div class="dropdown-menu dropdown-menu-right">

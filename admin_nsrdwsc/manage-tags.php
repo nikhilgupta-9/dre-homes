@@ -204,6 +204,7 @@ function render_tag_list($tags, $f_search = '', $f_check = '')
 					<div class="dre-proj-actions" role="cell">
 						<a class="dre-icon-btn" href="<?= set_e($edit_url) ?>" title="Edit" aria-label="Edit the tags of <?= set_e($row['page_name']) ?>"><i class="bi bi-pencil"></i></a>
 						<a class="dre-icon-btn" href="<?= set_e(BASE_URL_HOME . $row['page_slug']) ?>" target="_blank" rel="noopener" title="View the page" aria-label="View <?= set_e($row['page_name']) ?> on the website"><i class="bi bi-box-arrow-up-right"></i></a>
+						<button type="button" class="dre-icon-btn dre-index-now" data-url="<?= set_e(BASE_URL_HOME . $row['page_slug']) ?>" data-csrf="<?= set_e($_SESSION['admin_csrf'] ?? '') ?>" title="Index now (Google)" aria-label="Ask Google to index <?= set_e($row['page_name']) ?> now"><i class="bi bi-google"></i></button>
 					</div>
 				</div>
 			<?php endforeach; ?>

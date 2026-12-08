@@ -1,0 +1,177 @@
+.dre-ix-setup {
+    margin-bottom: 18px;
+}
+.dre-ix-setup .dre-empty {
+    padding: 32px 18px;
+    text-align: left;
+}
+.dre-ix-setup .dre-empty > i {
+    display: block;
+    margin-bottom: 12px;
+    color: var(--dd-accent);
+    font-size: 2rem;
+}
+.dre-ix-setup h2 {
+    margin: 0 0 8px;
+    color: var(--dd-ink);
+    font-size: 1.2rem;
+    font-weight: 600;
+}
+.dre-ix-setup p {
+    margin: 0 0 10px;
+}
+.dre-ix-setup code {
+    display: inline-block;
+    max-width: 100%;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(95, 87, 76, 0.09);
+    color: var(--dd-main);
+    overflow-wrap: anywhere;
+}
+.dre-ix-steps {
+    margin: 0 0 10px;
+    padding-left: 20px;
+    color: var(--dd-ink);
+}
+.dre-ix-steps li {
+    margin-bottom: 8px;
+}
+.dre-ix-setup-note {
+    margin: 12px 0 0;
+    font-size: 0.82rem;
+}
+
+.dre-ix-card {
+    margin-bottom: 18px;
+}
+.dre-ix-form textarea {
+    width: 100%;
+    min-height: 140px;
+    padding: 12px 14px;
+    border: 1px solid rgba(95, 87, 76, 0.18);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.8);
+    color: var(--dd-ink);
+    font-size: 0.92rem;
+    line-height: 1.5;
+    resize: vertical;
+    outline: none;
+}
+.dre-ix-form textarea:focus {
+    border-color: var(--dd-accent);
+    box-shadow: 0 0 0 3px rgba(171, 152, 137, 0.25);
+}
+.dre-ix-form-row {
+    display: flex;
+    align-items: end;
+    gap: 14px;
+    margin-top: 14px;
+}
+.dre-ix-form-row label {
+    display: block;
+    margin: 0;
+}
+.dre-ix-form-row label > span {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--dd-muted);
+    font-size: 0.78rem;
+    font-weight: 500;
+}
+.dre-ix-form-row select {
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid rgba(95, 87, 76, 0.18);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.8);
+    color: var(--dd-ink);
+    font-size: 0.92rem;
+}
+.dre-ix-form-row .dre-btn {
+    margin-left: auto;
+    white-space: nowrap;
+}
+.dre-ix-spinner {
+    display: none;
+    width: 14px;
+    height: 14px;
+    margin-right: 8px;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: dre-ix-spin 0.7s linear infinite;
+}
+#ixSubmit.is-loading .dre-ix-spinner {
+    display: inline-block;
+}
+#ixSubmit.is-loading .dre-ix-submit-label {
+    opacity: 0.7;
+}
+.dre-spin {
+    display: inline-block;
+    animation: dre-ix-spin 0.7s linear infinite;
+}
+@keyframes dre-ix-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.dre-ix-result-wrap,
+.dre-ix-table-wrap {
+    margin-top: 18px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.dre-ix-table {
+    width: 100%;
+    border-collapse: collapse;
+}
+.dre-ix-table th {
+    padding: 0 12px 10px;
+    color: var(--dd-muted);
+    font-size: 0.76rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-align: left;
+    text-transform: uppercase;
+}
+.dre-ix-table td {
+    padding: 12px;
+    border-top: 1px solid rgba(95, 87, 76, 0.1);
+    color: var(--dd-ink);
+    vertical-align: middle;
+}
+.dre-ix-table .dre-ix-url {
+    max-width: 320px;
+    overflow-wrap: anywhere;
+}
+.dre-ix-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+}
+.dre-ix-badge.is-ok {
+    background: rgba(63, 143, 107, 0.14);
+    color: #2c7353;
+}
+.dre-ix-badge.is-err {
+    background: rgba(185, 82, 74, 0.14);
+    color: #9c3f38;
+}
+
+@media (max-width: 767px) {
+    .dre-ix-form-row {
+        flex-wrap: wrap;
+    }
+    .dre-ix-form-row .dre-btn {
+        margin-left: 0;
+        width: 100%;
+    }
+    .dre-ix-table {
+        min-width: 650px;
+    }
+}

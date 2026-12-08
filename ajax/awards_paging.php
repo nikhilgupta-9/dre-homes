@@ -1,6 +1,14 @@
-<?php 
+<?php
+// our-awards.php prints its full list and filters client-side (see rule.md Phase 3),
+// so this endpoint is never called by the site. Block direct/browser access instead of
+// letting a GET with no page_id fall through to a negative SQL LIMIT (-> fatal error).
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['page_id'])) {
+    http_response_code(404);
+    exit;
+}
+
 include "../db/config.php";
-$page=$_POST['page_id'];
+$page = (int) $_POST['page_id'];
 
  $sql=select_query('tbl_awards','is_active=1 ');
  $count=mysqli_num_rows($sql); 

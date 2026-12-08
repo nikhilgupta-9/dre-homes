@@ -12,6 +12,8 @@ $page = [
 
 if (!$agent['found']) {
   http_response_code(404);
+  include('404.php');
+  exit;
 }
 
 $icon_shield = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"></path><path d="M9 12l2 2 4-4"></path></svg>';
@@ -23,24 +25,6 @@ $icon_mail = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 $icon_qm = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.5 6C6 7.3 4 10 4 13.6V18h6v-6H7.3c.2-2 1.3-3.4 3.2-4.3zM19.5 6C16 7.3 14 10 14 13.6V18h6v-6h-2.7c.2-2 1.3-3.4 3.2-4.3z"></path></svg>';
 
 include('common/header.php');
-
-if (!$agent['found']) { ?>
-  <!-- ===== NOT FOUND ===== -->
-  <section id="mbNF" style="padding-top: 160px; min-height: 70vh;">
-    <div class="wrap">
-      <div class="op-empty glass">
-        <h3>Profile not found.</h3>
-        <p>This team member may have moved on, or the link is incorrect.</p>
-        <div class="story-cta" style="justify-content: center">
-          <a class="btn btn-gold" href="<?= page_link('our-team') ?>">Browse the team →</a>
-        </div>
-      </div>
-    </div>
-  </section>
-  <?php
-  include('common/footer.php');
-  exit;
-}
 
 $wa_msg = rawurlencode('Hi DRE, I would like to speak with ' . $agent['name'] . '.');
 ?>

@@ -2162,3 +2162,111 @@ function showNotification(type, message) {
         }
     }, 5000);
 }
+
+/* ---- Google Instant Indexing ---- */
+
+// Posts one batch of URLs to admin_nsrdwsc/api/request-index.php and returns the parsed
+// JSON. Shared by the bulk form (instant-indexing.php) and the per-row quick action
+// (manage-tags.php) so both go through the same request shape.
+function dreRequestIndexing(urls, type, csrf) {
+	return fetch(base_url + 'api/request-index.php', {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify({ urls: urls, type: type, csrf: csrf }),
+	}).then(function (res) {
+		return res.json().then(function (data) {
+			return { ok: res.ok, data: data };
+		});
+	});
+}
+
+// Bulk submit form on Admin > Instant Indexing.
+(function () {
+	var form = document.getElementById('ixForm');
+	if (!form) {
+		return;
+	}
+	var submitBtn = document.getElementById('ixSubmit');
+	var resultWrap = document.getElementById('ixResultWrap');
+	var resultBody = document.getElementById('ixResultBody');
+
+	form.addEventListener('submit', function (e) {
+		e.preventDefault();
+		var urls = document
+			.getElementById('ixUrls')
+			.value.split('\n')
+			.map(function (u) { return u.trim(); })
+			.filter(function (u) { return u !== ''; });
+		if (!urls.length) {
+			return;
+		}
+		var type = document.getElementById('ixType').value;
+		var csrf = form.getAttribute('data-csrf');
+
+		submitBtn.disabled = true;
+		submitBtn.classList.add('is-loading');
+
+		dreRequestIndexing(urls, type, csrf)
+			.then(function (result) {
+				if (!result.ok || result.data.status !== 'success') {
+					Swal.fire({ icon: 'error', title: 'Could not submit', text: result.data.message || 'Something went wrong.' });
+					return;
+				}
+				resultBody.innerHTML = '';
+				result.data.results.forEach(function (row) {
+					var tr = document.createElement('tr');
+					var statusClass = row.ok ? 'is-ok' : 'is-err';
+					var statusText = row.http_status || '—';
+					tr.innerHTML =
+						'<td class="dre-ix-url"></td>' +
+						'<td><span class="dre-ix-badge ' + statusClass + '"></span></td>' +
+						'<td></td>' +
+						'<td></td>';
+					tr.children[0].textContent = row.url;
+					tr.children[1].firstChild.textContent = statusText;
+					tr.children[2].textContent = row.message;
+					tr.children[3].textContent = new Date().toLocaleString();
+					resultBody.appendChild(tr);
+				});
+				resultWrap.hidden = false;
+			})
+			.catch(function () {
+				Swal.fire({ icon: 'error', title: 'Network error', text: 'Could not reach the server. Please try again.' });
+			})
+			.finally(function () {
+				submitBtn.disabled = false;
+				submitBtn.classList.remove('is-loading');
+			});
+	});
+})();
+
+// Quick "Index now" action on Admin > SEO Meta Tags rows.
+$(document).on('click', '.dre-index-now', function (e) {
+	e.preventDefault();
+	var $btn = $(this);
+	var url = $btn.attr('data-url');
+	var csrf = $btn.attr('data-csrf');
+	if (!url || $btn.prop('disabled')) {
+		return;
+	}
+	$btn.prop('disabled', true);
+	var originalHtml = $btn.html();
+	$btn.html('<i class="bi bi-arrow-repeat dre-spin"></i>');
+
+	dreRequestIndexing([url], 'URL_UPDATED', csrf)
+		.then(function (result) {
+			var row = result.data && result.data.results && result.data.results[0];
+			if (result.ok && row && row.ok) {
+				Swal.fire({ icon: 'success', title: 'Submitted to Google', text: row.message, timer: 2500, showConfirmButton: false });
+			} else {
+				Swal.fire({ icon: 'error', title: 'Could not index this page', text: (row && row.message) || (result.data && result.data.message) || 'Something went wrong.' });
+			}
+		})
+		.catch(function () {
+			Swal.fire({ icon: 'error', title: 'Network error', text: 'Could not reach the server. Please try again.' });
+		})
+		.finally(function () {
+			$btn.prop('disabled', false);
+			$btn.html(originalHtml);
+		});
+});

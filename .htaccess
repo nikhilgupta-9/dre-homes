@@ -1,3 +1,9 @@
+# Never show a directory listing for a folder with no index file (the real cause of
+# junk/asset folders like __MACOSX/ "opening" instead of 404ing).
+<IfModule mod_autoindex.c>
+  Options -Indexes
+</IfModule>
+
 # === Page speed: compress text files, let browsers keep static files ===
 <IfModule mod_deflate.c>
   # Compress HTML, CSS, JavaScript, Text, XML and fonts
@@ -41,8 +47,13 @@
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
+# www.drehomes.com -> drehomes.com, independent of HTTP/HTTPS (fixes www staying live
+# over HTTPS, since the old single combined rule only fired when HTTPS was off)
+RewriteCond %{HTTP_HOST} ^www\.drehomes\.com$ [NC]
+RewriteRule ^(.*)$ https://drehomes.com/$1 [L,R=301]
+
 RewriteCond %{HTTPS} off
-RewriteCond %{HTTP_HOST} ^(www\.)?drehomes\.com$ [NC]
+RewriteCond %{HTTP_HOST} ^drehomes\.com$ [NC]
 RewriteRule ^(.*)$ https://drehomes.com/$1 [L,R=301]
 </IfModule>
 
@@ -56,10 +67,27 @@ AddType application/json .json
 RewriteRule (^|/)\.(git|env) - [F,L]
 RewriteRule \.(md|log|sql|bak|lock)$ - [F,L,NC]
 RewriteRule ^(config|db|vendor|old-html)/ - [F,L]
+# Junk left over from extracting a zip on macOS (__MACOSX/) — never meant to be served
+RewriteRule (^|/)__MACOSX(/|$) - [F,L,NC]
+# Defense in depth: the Google Instant Indexing service account key must live outside the
+# web root (see admin_nsrdwsc/instant-indexing.php), but block it here too in case it's
+# ever dropped inside by mistake.
+RewriteRule (^|/)(service-account|indexing)[^/]*\.json$ - [F,L,NC]
 RewriteRule ^composer\.(json|lock)$ - [F,L]
 RewriteRule ^ai/(cron|tests|storage)/ - [F,L]
 # Class and settings files in ai/ are included by PHP, never requested
 RewriteRule ^ai/(config|[A-Z][A-Za-z]*)\.php$ - [F,L]
+
+# A frontend page must never be reachable by its raw .php filename, only by its clean
+# URL — a visitor typing /about-us.php should land on /about-us. THE_REQUEST holds what
+# the browser actually asked for, before any of this file's own internal rewrites below,
+# so this only fires on a direct hit and never loops against our own $1.php targets.
+# admin, ajax, ai, and sitemap.php keep working as plain .php — those aren't frontend pages.
+RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\s/+(.+?)\.php[\s?] [NC]
+RewriteCond %1 !(^|/)(admin_nsrdwsc|ajax|ai)(/|$) [NC]
+RewriteCond %1 !^(.*/)?(sitemap|index)$ [NC]
+RewriteRule ^ /%1 [R=301,L]
+RewriteRule ^index\.php$ / [R=301,L]
 
 #RewriteCond %{HTTPS} off
 #RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
@@ -95,10 +123,12 @@ RewriteRule ^international-property-sitemap\.xml$ sitemap.php?type=international
 RewriteRule ^buy-property-sitemap\.xml$ sitemap.php?type=buy-properties [L,QSA]
 RewriteRule ^rent-property-sitemap\.xml$ sitemap.php?type=rent-properties [L,QSA]
 
-## New UI clean URLs: /page/ -> 301 to /page (keeps relative asset paths working)
+## New UI clean URLs: /page/ -> 301 to /page (keeps relative asset paths working).
+## Covers both single-segment pages (/about-us/) and detail pages (/property/<slug>/),
+## so a trailing slash never reaches a page's PHP with the slash stuck on the slug.
 RewriteCond %{REQUEST_FILENAME} !-d
 RewriteCond %{REQUEST_URI} ^(.+)/$
-RewriteRule ^[A-Za-z0-9-]+/$ %1 [R=301,L]
+RewriteRule ^[A-Za-z0-9-]+(/[A-Za-z0-9-]+)*/$ %1 [R=301,L]
 ## /page -> page.php (dynamic) or page.html (still static)
 RewriteCond %{REQUEST_FILENAME} ^(.+?)/?$
 RewriteCond %1.php -f

@@ -137,7 +137,11 @@ foreach ($all as $row) {
 	$tags[] = $row;
 }
 
-function render_tag_list($tags, $f_search = '', $f_check = '')
+$gsc_status = get_gsc_status_map($conn, array_map(function ($row) {
+	return BASE_URL_HOME . $row['page_slug'];
+}, $tags));
+
+function render_tag_list($tags, $f_search = '', $f_check = '', $gsc_status = [])
 {
 	ob_start();
 	?>
@@ -205,6 +209,12 @@ function render_tag_list($tags, $f_search = '', $f_check = '')
 						<a class="dre-icon-btn" href="<?= set_e($edit_url) ?>" title="Edit" aria-label="Edit the tags of <?= set_e($row['page_name']) ?>"><i class="bi bi-pencil"></i></a>
 						<a class="dre-icon-btn" href="<?= set_e(BASE_URL_HOME . $row['page_slug']) ?>" target="_blank" rel="noopener" title="View the page" aria-label="View <?= set_e($row['page_name']) ?> on the website"><i class="bi bi-box-arrow-up-right"></i></a>
 						<button type="button" class="dre-icon-btn dre-index-now" data-url="<?= set_e(BASE_URL_HOME . $row['page_slug']) ?>" data-csrf="<?= set_e($_SESSION['admin_csrf'] ?? '') ?>" title="Index now (Google)" aria-label="Ask Google to index <?= set_e($row['page_name']) ?> now"><i class="bi bi-google"></i></button>
+						<?php
+						$ix = $gsc_status[BASE_URL_HOME . $row['page_slug']] ?? null;
+						$ix_class = $ix ? ($ix['ok'] ? 'is-ok' : 'is-pending') : 'is-checking';
+						$ix_title = $ix ? ($ix['ok'] ? 'Indexed on Google' : 'Not indexed on Google yet') . ($ix['coverage_state'] ? ' — ' . $ix['coverage_state'] : '') : 'Checking Google index status…';
+						?>
+						<span class="dre-ix-dot <?= $ix_class ?>" data-url="<?= set_e(BASE_URL_HOME . $row['page_slug']) ?>" data-csrf="<?= set_e($_SESSION['admin_csrf'] ?? '') ?>" data-fresh="<?= $ix && $ix['fresh'] ? '1' : '0' ?>" title="<?= set_e($ix_title) ?>"></span>
 					</div>
 				</div>
 			<?php endforeach; ?>
@@ -222,7 +232,7 @@ if (isset($_GET['ajax'])) {
 	echo json_encode([
 		'status' => 'success',
 		'count' => count($tags),
-		'html' => render_tag_list($tags, $f_search, $f_check),
+		'html' => render_tag_list($tags, $f_search, $f_check, $gsc_status),
 		'has_filters' => ($f_search !== '' || $f_check !== '')
 	]);
 	exit;
@@ -338,6 +348,7 @@ include('includes/header.php');
 							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=1" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-leads.css?v=1" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=1" rel="stylesheet" type="text/css" />
+						<link href="<?= BASE_URL ?>assets/css/dre-indexing.css?v=1" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-articles.css?v=1" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-settings.css?v=1" rel="stylesheet" type="text/css" />
 
@@ -382,7 +393,7 @@ include('includes/header.php');
 								</form>
 
 								<div class="dre-glass dre-leads-list" id="tagListContainer" style="position:relative; transition: opacity 0.2s ease;">
-									<?= render_tag_list($tags, $f_search, $f_check) ?>
+									<?= render_tag_list($tags, $f_search, $f_check, $gsc_status) ?>
 								</div>
 							</div>
 

@@ -2256,8 +2256,15 @@ $(document).on('click', '.dre-index-now', function (e) {
 	dreRequestIndexing([url], 'URL_UPDATED', csrf)
 		.then(function (result) {
 			var row = result.data && result.data.results && result.data.results[0];
+			var $dot = $btn.siblings('.dre-ix-dot');
 			if (result.ok && row && row.ok) {
 				Swal.fire({ icon: 'success', title: 'Submitted to Google', text: row.message, timer: 2500, showConfirmButton: false });
+				if ($dot.length) {
+					// Just told Google about it; the real Search Console verdict takes a
+					// while to update, so mark it "checking" again and let the background
+					// refresher (below) pick up the fresh verdict on the next page load.
+					$dot.removeClass('is-ok is-pending').addClass('is-checking').attr('data-fresh', '0').attr('title', 'Submitted to Google — checking back shortly');
+				}
 			} else {
 				Swal.fire({ icon: 'error', title: 'Could not index this page', text: (row && row.message) || (result.data && result.data.message) || 'Something went wrong.' });
 			}
@@ -2270,3 +2277,58 @@ $(document).on('click', '.dre-index-now', function (e) {
 			$btn.html(originalHtml);
 		});
 });
+
+/* ---- Google Search Console: background "already indexed?" dot refresher ---- */
+// Runs once per page load on any page with .dre-ix-dot elements (manage-project.php,
+// manage-buy-project.php, manage-rent-project.php, manage-tags.php). Dots rendered with a
+// fresh (<24h) cached verdict are left alone; the rest are checked in small batches against
+// api/check-index-status.php, which itself only calls the real Search Console API for
+// whatever isn't already fresh in the server-side cache — so reloading the page a lot does
+// not burn through Google's daily quota.
+(function () {
+	var pending = Array.prototype.filter.call(document.querySelectorAll('.dre-ix-dot[data-url]'), function (el) {
+		return el.getAttribute('data-fresh') !== '1';
+	});
+	if (!pending.length) {
+		return;
+	}
+	var BATCH_SIZE = 8;
+	var queue = pending.slice();
+
+	function runNextBatch() {
+		if (!queue.length) {
+			return;
+		}
+		var batch = queue.splice(0, BATCH_SIZE);
+		var urls = batch.map(function (el) { return el.getAttribute('data-url'); });
+		var csrf = batch[0].getAttribute('data-csrf') || '';
+
+		fetch(base_url + 'api/check-index-status.php', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ urls: urls, csrf: csrf }),
+		})
+			.then(function (res) { return res.json(); })
+			.then(function (data) {
+				if (!data || data.status !== 'success' || !Array.isArray(data.results)) {
+					return;
+				}
+				data.results.forEach(function (result, i) {
+					var el = batch[i];
+					if (!el || result.ok === null || result.ok === undefined) {
+						return;
+					}
+					el.classList.remove('is-checking', 'is-ok', 'is-pending');
+					el.classList.add(result.ok ? 'is-ok' : 'is-pending');
+					el.setAttribute('data-fresh', '1');
+					var label = result.ok ? 'Indexed on Google' : 'Not indexed on Google yet';
+					el.setAttribute('title', result.coverage_state ? label + ' — ' + result.coverage_state : label);
+				});
+			})
+			.catch(function () { /* leave these dots as "checking"; a future reload retries. */ })
+			.finally(function () {
+				setTimeout(runNextBatch, 400);
+			});
+	}
+	runNextBatch();
+})();

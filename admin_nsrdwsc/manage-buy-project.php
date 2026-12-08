@@ -242,6 +242,10 @@ $projects = proj_query(
 	array_merge($params, [$offset, $f_per_page])
 ) ?: [];
 
+$gsc_status = get_gsc_status_map($conn, array_map(function ($row) use ($proj_url_prefix) {
+	return BASE_URL_HOME . ($proj_url_prefix[(int) $row['prj_type_id']] ?? 'buy-property/') . $row['proj_slug'];
+}, $projects));
+
 $stat = proj_query($conn, "SELECT COUNT(*) AS total, SUM(is_active = '1') AS active, SUM(is_active <> '1') AS hidden, SUM(proj_showonhomepage = '1') AS home, SUM(app_sync_status = 1) AS pushed FROM tbl_proj WHERE prj_type_id = 7");
 $stat = $stat ? $stat[0] : ['total' => 0, 'active' => 0, 'hidden' => 0, 'home' => 0, 'pushed' => 0];
 
@@ -378,6 +382,7 @@ if ($push_message === 'push_success') {
 							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=2" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-leads.css?v=1" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=2" rel="stylesheet" type="text/css" />
+						<link href="<?= BASE_URL ?>assets/css/dre-indexing.css?v=1" rel="stylesheet" type="text/css" />
 
 							<div class="dre-dash dre-leads dre-projects">
 
@@ -593,6 +598,13 @@ if ($push_message === 'push_success') {
 													<div class="dre-proj-actions" role="cell">
 														<a class="dre-icon-btn" href="<?= BASE_URL ?>edit-buy-project.php?edit=<?= base64_encode($id) ?>" title="Edit" aria-label="Edit <?= proj_e($row['proj_name']) ?>"><i class="bi bi-pencil"></i></a>
 														<a class="dre-icon-btn" href="<?= proj_e($view_url) ?>" target="_blank" rel="noopener" title="<?= $is_live ? 'View on the website' : 'Hidden properties do not open on the website' ?>" aria-label="View <?= proj_e($row['proj_name']) ?> on the website"><i class="bi bi-box-arrow-up-right"></i></a>
+														<button type="button" class="dre-icon-btn dre-index-now" data-url="<?= proj_e($view_url) ?>" data-csrf="<?= proj_e($_SESSION['admin_csrf']) ?>" title="Index now (Google)" aria-label="Ask Google to index <?= proj_e($row['proj_name']) ?> now"><i class="bi bi-google"></i></button>
+													<?php
+													$ix = $gsc_status[$view_url] ?? null;
+													$ix_class = $ix ? ($ix['ok'] ? 'is-ok' : 'is-pending') : 'is-checking';
+													$ix_title = $ix ? ($ix['ok'] ? 'Indexed on Google' : 'Not indexed on Google yet') . ($ix['coverage_state'] ? ' — ' . $ix['coverage_state'] : '') : 'Checking Google index status…';
+													?>
+													<span class="dre-ix-dot <?= $ix_class ?>" data-url="<?= proj_e($view_url) ?>" data-csrf="<?= proj_e($_SESSION['admin_csrf']) ?>" data-fresh="<?= $ix && $ix['fresh'] ? '1' : '0' ?>" title="<?= proj_e($ix_title) ?>"></span>
 														<div class="dropdown">
 															<button type="button" class="dre-icon-btn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="More" aria-label="More actions for <?= proj_e($row['proj_name']) ?>"><i class="bi bi-three-dots"></i></button>
 															<div class="dropdown-menu dropdown-menu-right">

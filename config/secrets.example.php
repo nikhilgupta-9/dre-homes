@@ -59,5 +59,11 @@ return [
 	'google_indexing' => [
 		'service_account_file' => '',
 		'domain' => 'drehomes.com',
+		// Search Console property the "already indexed?" dot checks (URL Inspection API).
+		// Same service account, added in Search Console > Settings > Users and permissions
+		// with at least Restricted (read-only) access. Use 'sc-domain:drehomes.com' for a
+		// Domain property, or 'https://drehomes.com/' for a URL-prefix property — must match
+		// exactly what Search Console shows for that property.
+		'search_console_site' => 'sc-domain:drehomes.com',
 	],
 ];

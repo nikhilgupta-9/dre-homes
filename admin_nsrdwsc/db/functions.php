@@ -1008,27 +1008,29 @@ function google_indexing_is_configured()
 }
 
 // Exchanges the service account key for a short-lived OAuth2 access token via a signed
-// JWT (RFC 7523), using only openssl/cURL — no Google API client library needed for a
-// single endpoint. Cached for the life of the request: a bulk submission of many URLs
-// reuses one token instead of negotiating one per URL.
-function google_indexing_access_token()
+// JWT (RFC 7523), using only openssl/cURL — no Google API client library needed. Cached
+// per scope for the life of the request: a bulk submission of many URLs reuses one token
+// instead of negotiating one per URL. $scope picks the API this token is good for —
+// 'https://www.googleapis.com/auth/indexing' (Indexing API, publish/delete) or
+// 'https://www.googleapis.com/auth/webmasters.readonly' (Search Console, read index status).
+function google_oauth_access_token($scope)
 {
-	static $cached = false;
-	if ($cached !== false) {
-		return $cached;
+	static $cached = [];
+	if (isset($cached[$scope])) {
+		return $cached[$scope];
 	}
 
 	$account = google_indexing_service_account();
 	if (!$account) {
-		$cached = ['token' => null, 'error' => 'The Google service account key is not configured.'];
-		return $cached;
+		$cached[$scope] = ['token' => null, 'error' => 'The Google service account key is not configured.'];
+		return $cached[$scope];
 	}
 
 	$now = time();
 	$header = ['alg' => 'RS256', 'typ' => 'JWT'];
 	$claims = [
 		'iss' => $account['client_email'],
-		'scope' => 'https://www.googleapis.com/auth/indexing',
+		'scope' => $scope,
 		'aud' => 'https://oauth2.googleapis.com/token',
 		'iat' => $now,
 		'exp' => $now + 3600,
@@ -1038,8 +1040,8 @@ function google_indexing_access_token()
 
 	$signature = '';
 	if (!openssl_sign($signing_input, $signature, $account['private_key'], 'sha256WithRSAEncryption')) {
-		$cached = ['token' => null, 'error' => 'Could not sign the Google service account request.'];
-		return $cached;
+		$cached[$scope] = ['token' => null, 'error' => 'Could not sign the Google service account request.'];
+		return $cached[$scope];
 	}
 	$jwt = $signing_input . '.' . rtrim(strtr(base64_encode($signature), '+/', '-_'), '=');
 
@@ -1060,13 +1062,19 @@ function google_indexing_access_token()
 	$body = json_decode((string) $response, true);
 	if ($curl_error !== '' || !is_array($body) || empty($body['access_token'])) {
 		$message = $curl_error !== '' ? $curl_error : ($body['error_description'] ?? $body['error'] ?? 'Unknown error getting an access token.');
-		error_log('Google Indexing: token request failed - ' . $message);
-		$cached = ['token' => null, 'error' => (string) $message];
-		return $cached;
+		error_log('Google Indexing: token request failed (' . $scope . ') - ' . $message);
+		$cached[$scope] = ['token' => null, 'error' => (string) $message];
+		return $cached[$scope];
 	}
 
-	$cached = ['token' => $body['access_token'], 'error' => null];
-	return $cached;
+	$cached[$scope] = ['token' => $body['access_token'], 'error' => null];
+	return $cached[$scope];
+}
+
+// Kept for the existing Indexing API call sites: a token scoped for urlNotifications:publish.
+function google_indexing_access_token()
+{
+	return google_oauth_access_token('https://www.googleapis.com/auth/indexing');
 }
 
 // A URL must be a well-formed https:// link on our own domain before it is ever sent to
@@ -1144,4 +1152,123 @@ function get_indexing_log($conn, $limit = 50)
 	$limit = max(1, min(200, (int) $limit));
 	$result = mysqli_query($conn, "SELECT * FROM tbl_indexing_log ORDER BY created_at DESC LIMIT " . $limit);
 	return $result ? mysqli_fetch_all($result, MYSQLI_ASSOC) : [];
+}
+
+// Latest Google Indexing API submission for each of the given URLs, so a manage-* list page
+// can show a green ("indexed") / red ("not submitted" or "failed") dot next to each row.
+// Returns ['<url>' => ['ok' => bool, 'http_status' => int, 'at' => 'Y-m-d H:i:s']], one entry
+// per URL that has at least one log row; URLs never submitted are simply absent from the map.
+function get_indexing_status_map($conn, array $urls)
+{
+	$urls = array_values(array_unique(array_filter(array_map('strval', $urls), 'strlen')));
+	if (!$urls) {
+		return [];
+	}
+	if (!mysqli_query($conn, "SHOW TABLES LIKE 'tbl_indexing_log'")->num_rows) {
+		return [];
+	}
+	$placeholders = implode(',', array_fill(0, count($urls), '?'));
+	$stmt = mysqli_prepare($conn, "SELECT url, http_status, created_at FROM tbl_indexing_log WHERE url IN ($placeholders) ORDER BY created_at DESC");
+	mysqli_stmt_bind_param($stmt, str_repeat('s', count($urls)), ...$urls);
+	mysqli_stmt_execute($stmt);
+	$result = mysqli_stmt_get_result($stmt);
+	$map = [];
+	while ($row = mysqli_fetch_assoc($result)) {
+		// Rows are newest first; keep only the first (latest) one seen per URL.
+		if (!isset($map[$row['url']])) {
+			$map[$row['url']] = ['ok' => (int) $row['http_status'] >= 200 && (int) $row['http_status'] < 300, 'http_status' => (int) $row['http_status'], 'at' => $row['created_at']];
+		}
+	}
+	mysqli_stmt_close($stmt);
+	return $map;
+}
+
+/* ---- Google Search Console: real "is this URL indexed" status (not just our own submission log) ---- */
+
+// Reads the tbl_gsc_index_status cache for the given URLs (no API call). $max_age_hours
+// decides which cached rows count as "fresh" — the manage-* list pages render from this
+// cache only, so the page itself never waits on Google; a background check in
+// assets/js/custom.js refreshes the stale/missing ones afterwards (see api/check-index-status.php).
+function get_gsc_status_map($conn, array $urls, $max_age_hours = 24)
+{
+	$urls = array_values(array_unique(array_filter(array_map('strval', $urls), 'strlen')));
+	if (!$urls || !mysqli_query($conn, "SHOW TABLES LIKE 'tbl_gsc_index_status'")->num_rows) {
+		return [];
+	}
+	$placeholders = implode(',', array_fill(0, count($urls), '?'));
+	$stmt = mysqli_prepare($conn, "SELECT url, verdict, coverage_state, checked_at FROM tbl_gsc_index_status WHERE url IN ($placeholders)");
+	mysqli_stmt_bind_param($stmt, str_repeat('s', count($urls)), ...$urls);
+	mysqli_stmt_execute($stmt);
+	$result = mysqli_stmt_get_result($stmt);
+	$map = [];
+	$cutoff = time() - $max_age_hours * 3600;
+	while ($row = mysqli_fetch_assoc($result)) {
+		$map[$row['url']] = [
+			'ok' => $row['verdict'] === 'PASS',
+			'verdict' => $row['verdict'],
+			'coverage_state' => $row['coverage_state'],
+			'checked_at' => $row['checked_at'],
+			'fresh' => strtotime($row['checked_at']) >= $cutoff,
+		];
+	}
+	mysqli_stmt_close($stmt);
+	return $map;
+}
+
+// Saves (or refreshes) one URL's Search Console index verdict in the cache table.
+function save_gsc_status($conn, $url, $verdict, $coverage_state)
+{
+	$stmt = mysqli_prepare($conn, "INSERT INTO tbl_gsc_index_status (url, verdict, coverage_state, checked_at) VALUES (?, ?, ?, NOW())
+		ON DUPLICATE KEY UPDATE verdict = VALUES(verdict), coverage_state = VALUES(coverage_state), checked_at = NOW()");
+	mysqli_stmt_bind_param($stmt, 'sss', $url, $verdict, $coverage_state);
+	mysqli_stmt_execute($stmt);
+	mysqli_stmt_close($stmt);
+}
+
+// Asks Google's URL Inspection API (part of Search Console) whether a URL is actually
+// indexed. Uses the same service account as Instant Indexing — it must also be added as at
+// least a Restricted (read-only) user of the property named by
+// secret('google_indexing.search_console_site') in Search Console > Settings > Users and permissions.
+// Returns ['ok' => bool|null, 'verdict' => string, 'coverage_state' => string, 'message' => string].
+// ok === null means the check itself failed (not configured / network / permission error) —
+// callers must not cache that as "not indexed", only a real PASS/FAIL/NEUTRAL/PARTIAL verdict.
+function google_inspect_url($url)
+{
+	$token = google_oauth_access_token('https://www.googleapis.com/auth/webmasters.readonly');
+	if (!$token['token']) {
+		return ['ok' => null, 'verdict' => '', 'coverage_state' => '', 'message' => $token['error']];
+	}
+	$site = (string) secret('google_indexing.search_console_site', '');
+	if ($site === '') {
+		return ['ok' => null, 'verdict' => '', 'coverage_state' => '', 'message' => 'Search Console site property is not configured.'];
+	}
+
+	$ch = curl_init('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect');
+	curl_setopt_array($ch, [
+		CURLOPT_RETURNTRANSFER => true,
+		CURLOPT_POST => true,
+		CURLOPT_TIMEOUT => 20,
+		CURLOPT_HTTPHEADER => [
+			'Authorization: Bearer ' . $token['token'],
+			'Content-Type: application/json',
+		],
+		CURLOPT_POSTFIELDS => json_encode(['inspectionUrl' => $url, 'siteUrl' => $site]),
+	]);
+	$response = curl_exec($ch);
+	$curl_error = curl_error($ch);
+	$http_status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+	curl_close($ch);
+
+	if ($curl_error !== '') {
+		return ['ok' => null, 'verdict' => '', 'coverage_state' => '', 'message' => $curl_error];
+	}
+	$body = json_decode((string) $response, true);
+	if ($http_status < 200 || $http_status >= 300) {
+		$message = $body['error']['message'] ?? ('Search Console returned HTTP ' . $http_status . '.');
+		return ['ok' => null, 'verdict' => '', 'coverage_state' => '', 'message' => (string) $message];
+	}
+	$status = $body['inspectionResult']['indexStatusResult'] ?? [];
+	$verdict = (string) ($status['verdict'] ?? 'NEUTRAL');
+	$coverage_state = (string) ($status['coverageState'] ?? '');
+	return ['ok' => $verdict === 'PASS', 'verdict' => $verdict, 'coverage_state' => $coverage_state, 'message' => $coverage_state !== '' ? $coverage_state : $verdict];
 }

@@ -439,6 +439,7 @@ $reset = isset($_GET['reset']) && !$errors;
 															<?php
 															$body_fonts = [
 																'Urbanist' => 'Urbanist (DRE Luxury Modern Sans)',
+																'Giga Sans' => 'Giga Sans',
 																'Poppins' => 'Poppins (Clean Geometric Sans)',
 																'Inter' => 'Inter (Modern Crisp Sans)',
 																'Plus Jakarta Sans' => 'Plus Jakarta Sans (Premium Sans)',
@@ -468,6 +469,7 @@ $reset = isset($_GET['reset']) && !$errors;
 															<?php
 															$heading_fonts = [
 																'Urbanist' => 'Urbanist (Same as Brand Sans)',
+																'Giga Sans' => 'Giga Sans',
 																'Playfair Display' => 'Playfair Display (Luxury Editorial Serif)',
 																'Cormorant Garamond' => 'Cormorant Garamond (Royal Luxury Serif)',
 																'Cinzel' => 'Cinzel (Classical Inscription Serif)',

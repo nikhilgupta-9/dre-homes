@@ -444,7 +444,7 @@ $notice = $notices[$done] ?? '';
 							<!--begin::<?= set_e($page['title']) ?>-->
 							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=1" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-leads.css?v=1" rel="stylesheet" type="text/css" />
-							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=1" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=2" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-media.css?v=1" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-webpages.css?v=3" rel="stylesheet" type="text/css" />
 

@@ -192,6 +192,33 @@
     50% { opacity: 1; }
 }
 
+/* "Submitted" tag next to the Index-now button: shown when this URL has at least one
+   logged submission (tbl_indexing_log), set server-side on load and by JS right after
+   a successful click. Separate from the toast — this one stays on the page. */
+.dre-ix-submitted {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 20px;
+    padding: 0 9px;
+    margin-top: 4px;
+    border-radius: 999px;
+    background: rgba(63, 143, 107, 0.14);
+    color: #2c7353;
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    flex-shrink: 0;
+    /* Forces this onto its own line under the icon buttons, right-aligned with them,
+       inside the same flex row (.dre-proj-actions has flex-wrap: wrap). */
+    flex-basis: 100%;
+    order: 99;
+}
+.dre-ix-submitted[hidden] {
+    display: none;
+}
+
 @media (max-width: 767px) {
     .dre-ix-form-row {
         flex-wrap: wrap;

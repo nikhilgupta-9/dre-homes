@@ -7630,7 +7630,7 @@ function get_theme_font_links($theme)
 	$heading = trim($theme['heading_font_family'] ?? 'Urbanist');
 
 	// Standard system fonts do not need Google Font link
-	$system_fonts = ['Arial', 'Helvetica', 'Times New Roman', 'Georgia', 'system-ui', 'sans-serif', 'serif'];
+	$system_fonts = ['Arial', 'Helvetica', 'Times New Roman', 'Georgia', 'system-ui', 'sans-serif', 'serif', 'Giga Sans'];
 
 	if ($body && !in_array($body, $system_fonts, true)) {
 		$fonts[$body] = true;

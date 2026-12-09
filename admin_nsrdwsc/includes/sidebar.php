@@ -197,7 +197,7 @@ $dre_menu = [
 			['Help Videos', 'manage-ai-help-video.php', ['manage-ai-help-video.php', 'add-ai-help-video.php', 'edit-ai-help-video.php']],
 		]],
 		['SEO Meta Tags', 'bi-tags', 'manage-tags.php', ['manage-tags.php', 'edit-tags.php']],
-		['Instant Indexing', 'bi-google', 'instant-indexing.php', ['instant-indexing.php'], 'only' => 1],
+		['Bulk Indexing', 'bi-google', 'instant-indexing.php', ['instant-indexing.php'], 'only' => 1],
 		['Website Theme', 'bi-palette', 'manage-theme.php', ['manage-theme.php'], 'only' => 1],
 		['Blocked IPs & Spam', 'bi-shield-exclamation', 'manage-blocked-ips.php', ['manage-blocked-ips.php'], 'only' => 1],
 		['Header & Footer', 'bi-window-desktop', [

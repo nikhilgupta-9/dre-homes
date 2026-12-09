@@ -221,6 +221,14 @@ $articles = art_query(
 	array_merge($params, [$offset, $f_per_page])
 ) ?: [];
 
+$gsc_status = get_gsc_status_map($conn, array_map(function ($row) use ($kind) {
+	return BASE_URL_HOME . $kind['public_path'] . $row['slug'];
+}, $articles));
+
+$indexed_map = get_indexing_status_map($conn, array_map(function ($row) use ($kind) {
+	return BASE_URL_HOME . $kind['public_path'] . $row['slug'];
+}, $articles));
+
 $stat = art_query($conn, "SELECT COUNT(*) AS total, SUM(is_active = '1') AS active, SUM(is_active <> '1') AS hidden, SUM(YEAR({$p}_posted_on) = YEAR(CURDATE())) AS this_year, MAX({$p}_posted_on) AS latest FROM $t");
 $stat = $stat ? $stat[0] : ['total' => 0, 'active' => 0, 'hidden' => 0, 'this_year' => 0, 'latest' => null];
 $years = array_column(art_query($conn, "SELECT DISTINCT YEAR({$p}_posted_on) AS y FROM $t WHERE {$p}_posted_on IS NOT NULL ORDER BY y DESC") ?: [], 'y');
@@ -356,8 +364,9 @@ if ($done === 'added') {
 							<!--begin::Articles-->
 							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=1" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-leads.css?v=1" rel="stylesheet" type="text/css" />
-							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=1" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-projects.css?v=2" rel="stylesheet" type="text/css" />
 							<link href="<?= BASE_URL ?>assets/css/dre-articles.css?v=1" rel="stylesheet" type="text/css" />
+							<link href="<?= BASE_URL ?>assets/css/dre-indexing.css?v=3" rel="stylesheet" type="text/css" />
 
 							<div class="dre-dash dre-leads dre-projects dre-articles">
 
@@ -493,6 +502,7 @@ if ($done === 'added') {
 												$is_spot = $row['spotlight'] === '1';
 												$thumb = trim((string) $row['thumb']);
 												$edit_url = BASE_URL . $kind['edit_file'] . '?edit=' . base64_encode($id);
+												$view_url = BASE_URL_HOME . $kind['public_path'] . $row['slug'];
 												$summary = trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags((string) $row['short_descp']), ENT_QUOTES, 'UTF-8')));
 												$posted = $row['posted_on'] ? strtotime($row['posted_on']) : false;
 												// About 6 characters a word and 200 words a minute, counted on the stored text.
@@ -554,7 +564,15 @@ if ($done === 'added') {
 													</div>
 													<div class="dre-proj-actions" role="cell">
 														<a class="dre-icon-btn" href="<?= art_e($edit_url) ?>" title="Edit" aria-label="Edit <?= art_e($row['heading']) ?>"><i class="bi bi-pencil"></i></a>
-														<a class="dre-icon-btn" href="<?= art_e(BASE_URL_HOME . $kind['public_path'] . $row['slug']) ?>" target="_blank" rel="noopener" title="<?= $is_live ? 'View on the website' : 'Hidden items do not open on the website' ?>" aria-label="View <?= art_e($row['heading']) ?> on the website"><i class="bi bi-box-arrow-up-right"></i></a>
+														<a class="dre-icon-btn" href="<?= art_e($view_url) ?>" target="_blank" rel="noopener" title="<?= $is_live ? 'View on the website' : 'Hidden items do not open on the website' ?>" aria-label="View <?= art_e($row['heading']) ?> on the website"><i class="bi bi-box-arrow-up-right"></i></a>
+														<button type="button" class="dre-icon-btn dre-index-now" data-url="<?= art_e($view_url) ?>" data-csrf="<?= art_e($_SESSION['admin_csrf']) ?>" title="Index now (Google)" aria-label="Ask Google to index <?= art_e($row['heading']) ?> now"><i class="bi bi-google"></i></button>
+														<?php
+														$ix = $gsc_status[$view_url] ?? null;
+														$ix_class = $ix ? ($ix['ok'] ? 'is-ok' : 'is-pending') : 'is-checking';
+														$ix_title = $ix ? ($ix['ok'] ? 'Indexed on Google' : 'Not indexed on Google yet') . ($ix['coverage_state'] ? ' — ' . $ix['coverage_state'] : '') : 'Checking Google index status…';
+														?>
+														<span class="dre-ix-dot <?= $ix_class ?>" data-url="<?= art_e($view_url) ?>" data-csrf="<?= art_e($_SESSION['admin_csrf']) ?>" data-fresh="<?= $ix && $ix['fresh'] ? '1' : '0' ?>" title="<?= art_e($ix_title) ?>"></span>
+														<span class="dre-ix-submitted" <?= isset($indexed_map[$view_url]) ? '' : 'hidden' ?>>Indexed</span>
 														<div class="dropdown">
 															<button type="button" class="dre-icon-btn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="More" aria-label="More actions for <?= art_e($row['heading']) ?>"><i class="bi bi-three-dots"></i></button>
 															<div class="dropdown-menu dropdown-menu-right">

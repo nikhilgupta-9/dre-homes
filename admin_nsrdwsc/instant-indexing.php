@@ -35,12 +35,12 @@ $recent_log = $log_table_exists ? get_indexing_log($conn, 50) : [];
 						<div class="container">
 							<link href="<?= BASE_URL ?>assets/css/dre-dashboard.css?v=2" rel="stylesheet" />
 							<link href="<?= BASE_URL ?>assets/css/dre-leads.css?v=1" rel="stylesheet" />
-							<link href="<?= BASE_URL ?>assets/css/dre-indexing.css?v=1" rel="stylesheet" />
+							<link href="<?= BASE_URL ?>assets/css/dre-indexing.css?v=3" rel="stylesheet" />
 
 							<div class="dre-dash dre-leads dre-indexing">
 								<div class="dre-glass dre-glass-dark dre-hero dre-leads-hero">
 									<div>
-										<h1><i class="bi bi-google mr-2"></i> Instant Indexing</h1>
+										<h1><i class="bi bi-google mr-2"></i> Bulk Indexing</h1>
 										<p>Ask Google to crawl a page right after it goes live or changes, instead of waiting for the next regular crawl.</p>
 									</div>
 								</div>
@@ -59,7 +59,7 @@ $recent_log = $log_table_exists ? get_indexing_log($conn, 50) : [];
 										<div class="dre-empty">
 											<i class="bi bi-key" aria-hidden="true"></i>
 											<h2>Google service account key is not set up yet</h2>
-											<p>Instant Indexing needs a Google Cloud service account with the Indexing API enabled. Steps:</p>
+											<p>Bulk Indexing needs a Google Cloud service account with the Indexing API enabled. Steps:</p>
 											<ol class="dre-ix-steps">
 												<li>In Google Cloud Console, create (or reuse) a project and enable the <b>Web Search Indexing API</b>.</li>
 												<li>Create a <b>Service Account</b> under that project and add a JSON key for it — this downloads a <code>.json</code> file.</li>

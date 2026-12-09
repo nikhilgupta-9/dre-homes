@@ -2257,8 +2257,12 @@ $(document).on('click', '.dre-index-now', function (e) {
 		.then(function (result) {
 			var row = result.data && result.data.results && result.data.results[0];
 			var $dot = $btn.siblings('.dre-ix-dot');
+			var $submitted = $btn.siblings('.dre-ix-submitted');
 			if (result.ok && row && row.ok) {
 				Swal.fire({ icon: 'success', title: 'Submitted to Google', text: row.message, timer: 2500, showConfirmButton: false });
+				if ($submitted.length) {
+					$submitted.prop('hidden', false);
+				}
 				if ($dot.length) {
 					// Just told Google about it; the real Search Console verdict takes a
 					// while to update, so mark it "checking" again and let the background

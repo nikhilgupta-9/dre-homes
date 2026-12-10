@@ -5659,6 +5659,97 @@ function get_blogs_page_data()
 	];
 }
 
+/* ---- Blog article summarizer (no external API — plain word-frequency extractive summary) ---- */
+
+// Stop words ignored when scoring sentences, so common filler words don't dominate.
+function summarizer_stopwords()
+{
+	return array_fill_keys([
+		'the', 'a', 'an', 'and', 'or', 'but', 'if', 'of', 'at', 'by', 'for', 'with', 'about', 'against',
+		'between', 'into', 'through', 'during', 'before', 'after', 'above', 'below', 'to', 'from', 'up',
+		'down', 'in', 'out', 'on', 'off', 'over', 'under', 'again', 'further', 'then', 'once', 'is', 'are',
+		'was', 'were', 'be', 'been', 'being', 'have', 'has', 'had', 'having', 'do', 'does', 'did', 'doing',
+		'will', 'would', 'should', 'can', 'could', 'may', 'might', 'must', 'this', 'that', 'these', 'those',
+		'it', 'its', 'as', 'also', 'you', 'your', 'our', 'we', 'they', 'their', 'he', 'she', 'his', 'her',
+		'not', 'no', 'so', 'than', 'such', 'what', 'which', 'who', 'whom', 'there', 'here', 'all', 'any',
+		'each', 'other', 'more', 'most', 'some', 'only', 'own', 'same', 'just', 'very',
+	], true);
+}
+
+// Splits cleaned article text into sentences for scoring.
+function summarizer_split_sentences($text)
+{
+	$sentences = preg_split('/(?<=[.!?])\s+/u', $text, -1, PREG_SPLIT_NO_EMPTY);
+	return array_values(array_filter($sentences, function ($s) {
+		return mb_strlen(trim($s)) >= 20;
+	}));
+}
+
+// Produces an extractive summary: scores every sentence by the frequency of its
+// significant words, then returns the top-scoring sentences in their original order.
+// No external AI call — pure PHP, used by ajax/blog-summarize.php for every blog post.
+function summarize_text($text, $sentence_count = 5)
+{
+	$text = trim(preg_replace('/\s+/u', ' ', (string) $text));
+	if ($text === '') {
+		return '';
+	}
+
+	$sentences = summarizer_split_sentences($text);
+	if (count($sentences) <= $sentence_count) {
+		return implode("\n", array_map(function ($s) {
+			return '- ' . trim($s);
+		}, $sentences));
+	}
+
+	$stopwords = summarizer_stopwords();
+	$word_freq = [];
+	foreach ($sentences as $sentence) {
+		preg_match_all('/[a-zA-Z]{3,}/u', mb_strtolower($sentence), $matches);
+		foreach ($matches[0] as $word) {
+			if (isset($stopwords[$word])) {
+				continue;
+			}
+			$word_freq[$word] = ($word_freq[$word] ?? 0) + 1;
+		}
+	}
+
+	if (!$word_freq) {
+		return implode("\n", array_map(function ($s) {
+			return '- ' . trim($s);
+		}, array_slice($sentences, 0, $sentence_count)));
+	}
+
+	$max_freq = max($word_freq);
+	foreach ($word_freq as $word => $freq) {
+		$word_freq[$word] = $freq / $max_freq;
+	}
+
+	$scores = [];
+	foreach ($sentences as $index => $sentence) {
+		preg_match_all('/[a-zA-Z]{3,}/u', mb_strtolower($sentence), $matches);
+		$score = 0;
+		foreach ($matches[0] as $word) {
+			$score += $word_freq[$word] ?? 0;
+		}
+		$word_count = max(count($matches[0]), 1);
+		// Favor early sentences slightly (intros usually carry the key point) without letting length dominate.
+		$position_bonus = 1 / (1 + $index * 0.08);
+		$scores[$index] = ($score / $word_count) * $position_bonus;
+	}
+
+	arsort($scores);
+	$top_indexes = array_slice(array_keys($scores), 0, $sentence_count);
+	sort($top_indexes);
+
+	$summary_lines = [];
+	foreach ($top_indexes as $index) {
+		$summary_lines[] = '- ' . trim($sentences[$index]);
+	}
+
+	return implode("\n", $summary_lines);
+}
+
 function get_single_blog_data($slug)
 {
 	$slug = trim(str_replace('/', '', (string) $slug));
@@ -5731,7 +5822,9 @@ function get_single_blog_data($slug)
 			$tag = $m[1];
 			$attrs = $m[2];
 			$title_html = $m[3];
-			$title_plain = trim(strip_tags($title_html));
+			// decode entities (e.g. &rsquo;) left over from strip_tags() so htmlspecialchars() on
+			// the template side doesn't double-encode them into literal "&rsquo;" text on the page
+			$title_plain = trim(html_entity_decode(strip_tags($title_html), ENT_QUOTES, 'UTF-8'));
 			if ($title_plain === '')
 				continue;
 

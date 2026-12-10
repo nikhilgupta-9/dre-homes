@@ -44,16 +44,51 @@ include('common/header.php');
         <!-- <a class="btag" href="<?= BASE_URL ?>blogs#articles"><?= htmlspecialchars($data['category']) ?></a> -->
         <h1 class="serif"><?= htmlspecialchars($data['heading']) ?></h1>
         <div class="ar-by">
-          
-          <span>
-            
-            <span class="bmeta">
+          <div class="ar-toolbar glass acc-edge">
+            <span class="bmeta ar-date">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
                 <rect x="3" y="5" width="18" height="16" rx="3"></rect>
                 <path d="M3 10h18M8 3v4M16 3v4"></path>
               </svg><?= htmlspecialchars($data['date_formatted']) ?>
             </span>
-          </span>
+            <span class="ar-divider" aria-hidden="true"></span>
+            <span class="bmeta ar-tools">
+              <button type="button" class="ar-tool-btn" id="arSummarizeBtn" data-slug="<?= htmlspecialchars($data['slug']) ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M4 6h16M4 12h10M4 18h7"></path>
+                </svg><span>Summarise</span>
+              </button>
+              <button type="button" class="ar-tool-btn" id="arListenBtn" aria-pressed="false">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M11 5 6 9H3v6h3l5 4V5z"></path>
+                  <path d="M16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"></path>
+                </svg><span id="arListenLabel">Listen</span>
+              </button>
+              <label class="ar-tool-select-wrap" title="Listen language">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path>
+                </svg>
+                <select class="ar-tool-select" id="arListenLang" aria-label="Listen language">
+                  <option value="en-US">English</option>
+                  <option value="ar-SA">العربية</option>
+                  <option value="hi-IN">हिन्दी</option>
+                  <option value="ur-PK">اردو</option>
+                  <option value="fr-FR">Français</option>
+                  <option value="es-ES">Español</option>
+                  <option value="ru-RU">Русский</option>
+                  <option value="zh-CN">中文</option>
+                </select>
+              </label>
+              <audio id="arListenAudio" preload="none" style="display: none"></audio>
+            </span>
+          </div>
+        </div>
+
+        <div class="ar-summary-box glass" id="arSummaryBox" hidden>
+          <button type="button" class="ar-summary-close" id="arSummaryClose" aria-label="Close summary">&times;</button>
+          <h3>Article Summary</h3>
+          <div id="arSummaryContent"></div>
         </div>
       </div>
     </header>

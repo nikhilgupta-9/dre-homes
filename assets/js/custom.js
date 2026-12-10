@@ -519,6 +519,194 @@
     draw();
   })();
 
+  /* ---- Blog article: Summarize + Listen buttons (next to the date, every blog post) ----
+     Placed before the ".md-more" block below: that block does a bare `return;` from this
+     file's outer IIFE on any page without a "Show more" wall, which would otherwise skip
+     everything that comes after it. ---- */
+  (function () {
+    var summarizeBtn = document.getElementById("arSummarizeBtn");
+    var listenBtn = document.getElementById("arListenBtn");
+    if (!summarizeBtn && !listenBtn) return;
+
+    function articleText() {
+      var body = document.getElementById("arBody");
+      if (!body) return "";
+      var clone = body.cloneNode(true);
+      var noise = clone.querySelectorAll(".ar-share, .ar-share-m, .pn-row");
+      noise.forEach(function (el) {
+        el.remove();
+      });
+      return (clone.textContent || "").replace(/\s+/g, " ").trim();
+    }
+
+    if (summarizeBtn) {
+      var summaryBox = document.getElementById("arSummaryBox");
+      var summaryContent = document.getElementById("arSummaryContent");
+      var summaryClose = document.getElementById("arSummaryClose");
+
+      // Smoothly reveals the summary box: unhide it, then add .is-open a frame later
+      // so the opacity/translateY transition in CSS actually has something to animate from.
+      function openSummaryBox() {
+        summaryBox.hidden = false;
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            summaryBox.classList.add("is-open");
+          });
+        });
+      }
+
+      function closeSummaryBox() {
+        summaryBox.classList.remove("is-open");
+        window.setTimeout(function () {
+          summaryBox.hidden = true;
+        }, 250);
+      }
+
+      function skeletonHtml() {
+        return '<div class="ar-summary-skeleton"><span></span><span></span><span></span><span></span></div>';
+      }
+
+      summarizeBtn.addEventListener("click", function () {
+        if (summarizeBtn.disabled) return;
+        var slug = summarizeBtn.dataset.slug || "";
+        if (!slug || !summaryBox || !summaryContent) return;
+
+        summarizeBtn.disabled = true;
+        summarizeBtn.classList.add("is-loading");
+        summaryContent.innerHTML = skeletonHtml();
+        openSummaryBox();
+        summaryBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+        var fd = new FormData();
+        fd.append("slug", slug);
+
+        fetch(base_url + "ajax/blog-summarize.php", { method: "POST", body: fd })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (r) {
+            if (r.status === "success" && r.summary) {
+              var lines = r.summary
+                .split("\n")
+                .map(function (l) {
+                  return l.replace(/^[-•]\s*/, "").trim();
+                })
+                .filter(Boolean);
+              var html = "<ul>";
+              lines.forEach(function (l, i) {
+                var li = document.createElement("li");
+                li.textContent = l;
+                html += '<li style="--i:' + i + '">' + li.innerHTML + "</li>";
+              });
+              html += "</ul>";
+              summaryContent.innerHTML = html;
+            } else {
+              summaryContent.innerHTML = "<p>" + (r.msg || "Could not summarize this article right now.") + "</p>";
+            }
+          })
+          .catch(function () {
+            summaryContent.innerHTML = "<p>Could not summarize this article right now.</p>";
+          })
+          .finally(function () {
+            summarizeBtn.disabled = false;
+            summarizeBtn.classList.remove("is-loading");
+          });
+      });
+
+      if (summaryClose && summaryBox) {
+        summaryClose.addEventListener("click", closeSummaryBox);
+      }
+    }
+
+    if (listenBtn) {
+      var listenLabel = document.getElementById("arListenLabel");
+      var listenLang = document.getElementById("arListenLang");
+      var audio = document.getElementById("arListenAudio");
+      var chunks = [];
+      var chunkIndex = 0;
+      var playing = false;
+
+      // Splits the article into <=180 char pieces on word boundaries — the TTS
+      // proxy (ajax/tts.php) is a per-request Google Translate TTS call with a
+      // practical length limit, so a long article is read as a queue of clips.
+      function chunkText(text, max) {
+        var words = text.split(/\s+/);
+        var out = [];
+        var current = "";
+        words.forEach(function (w) {
+          if (current && (current + " " + w).length > max) {
+            out.push(current);
+            current = w;
+          } else {
+            current = current ? current + " " + w : w;
+          }
+        });
+        if (current) out.push(current);
+        return out;
+      }
+
+      function stopListening() {
+        playing = false;
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+        listenBtn.setAttribute("aria-pressed", "false");
+        listenBtn.classList.remove("is-loading");
+        if (listenLabel) listenLabel.textContent = "Listen";
+      }
+
+      function playChunk(lang) {
+        if (!playing || chunkIndex >= chunks.length) {
+          stopListening();
+          return;
+        }
+        listenBtn.classList.add("is-loading");
+        audio.src = base_url + "ajax/tts.php?lang=" + encodeURIComponent(lang) + "&text=" + encodeURIComponent(chunks[chunkIndex]);
+        audio.play().catch(stopListening);
+      }
+
+      audio.addEventListener("playing", function () {
+        listenBtn.classList.remove("is-loading");
+      });
+      audio.addEventListener("ended", function () {
+        chunkIndex++;
+        playChunk(listenLang ? listenLang.value : "en-US");
+      });
+      audio.addEventListener("error", function () {
+        if (playing) stopListening();
+      });
+
+      listenBtn.addEventListener("click", function () {
+        if (playing) {
+          stopListening();
+          return;
+        }
+        var text = articleText();
+        if (!text) return;
+
+        chunks = chunkText(text, 180);
+        chunkIndex = 0;
+        playing = true;
+        listenBtn.setAttribute("aria-pressed", "true");
+        if (listenLabel) listenLabel.textContent = "Stop";
+        playChunk(listenLang ? listenLang.value : "en-US");
+      });
+
+      if (listenLang) {
+        listenLang.addEventListener("change", function () {
+          // Switch languages immediately instead of just going silent: replay the
+          // current chunk (and the rest of the queue) in the newly picked language.
+          if (playing) {
+            audio.pause();
+            playChunk(listenLang.value);
+          }
+        });
+      }
+
+      window.addEventListener("beforeunload", stopListening);
+    }
+  })();
+
   /* ---- Walls with a "Show more" button (Our Media, Our Team, Testimonials, …):
      load the next page automatically on scroll, instead of waiting for a click.
      Markup from site.js: <div class="md-more"><button id="xxMore">Show more …</button></div>;

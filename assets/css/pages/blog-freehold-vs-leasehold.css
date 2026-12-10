@@ -211,6 +211,49 @@
   outline: none;
 }
 
+/* mobile: the pill shape (border-radius: 999px) only looks right as a single row —
+   once the toolbar wraps to multiple lines on a narrow screen it reads as a stretched
+   oval, buttons/select can overflow the viewport, and the vertical divider stops making
+   sense once the date sits on its own row. Lay it out as stacked full-width rows instead. */
+@media (max-width: 640px) {
+  .ar-toolbar {
+    width: 100%;
+    border-radius: 18px;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+  .ar-date {
+    width: 100%;
+    font-size: 13px;
+  }
+  .ar-divider {
+    display: none;
+  }
+  .ar-tools {
+    width: 100%;
+    gap: 8px;
+  }
+  .ar-tool-btn {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    padding: 9px 10px;
+    font-size: 12.5px;
+  }
+  .ar-tool-select-wrap {
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: center;
+    padding: 9px 12px;
+  }
+  .ar-tool-select {
+    flex: 1;
+    min-width: 0;
+  }
+  #arListenAudio {
+    flex: 1 1 100%;
+  }
+}
+
 .ar-summary-box {
   position: relative;
   margin-top: 16px;

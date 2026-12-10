@@ -251,7 +251,7 @@ $legal_line = "Registered in Dubai, UAE · License No. $license · RERA office $
     ?>
     <script src="<?= asset_url($site_js_path) . $site_js_ver ?>" defer></script>
     <?php if (!isset($page['custom_js']) || $page['custom_js']): ?>
-    <script src="<?= asset_url('assets/js/custom.js') ?>?v=17" defer></script>
+    <script src="<?= asset_url('assets/js/custom.js') ?>?v=19" defer></script>
     <?php endif; ?>
 <?php foreach ($page['js'] ?? [] as $js) { ?>
     <script src="<?= e(asset_url($js)) ?><?= $js === 'assets/js/suggest.js' ? '?v=4' : '' ?>" defer></script>

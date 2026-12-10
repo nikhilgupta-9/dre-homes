@@ -7739,12 +7739,20 @@ function get_theme_font_links($theme)
 	$heading = trim($theme['heading_font_family'] ?? 'Urbanist');
 
 	// Standard system fonts do not need Google Font link
-	$system_fonts = ['Arial', 'Helvetica', 'Times New Roman', 'Georgia', 'system-ui', 'sans-serif', 'serif', 'Giga Sans'];
+	$system_fonts = ['Arial', 'Helvetica', 'Times New Roman', 'Georgia', 'system-ui', 'sans-serif', 'serif'];
 
-	if ($body && !in_array($body, $system_fonts, true)) {
+	// "Giga Sans" is not an installed OS font or a real Google Font — it is a theme option whose
+	// CSS fallback chain is `"Giga Sans", Urbanist, ...`. Unlike the true system fonts above, it never
+	// resolves on any device, so Urbanist (its actual fallback) must still be loaded or the browser
+	// falls all the way to a generic sans-serif with different metrics, breaking fixed-height UI like the nav pill.
+	if ($body === 'Giga Sans') {
+		$fonts['Urbanist'] = true;
+	} elseif ($body && !in_array($body, $system_fonts, true)) {
 		$fonts[$body] = true;
 	}
-	if ($heading && !in_array($heading, $system_fonts, true)) {
+	if ($heading === 'Giga Sans') {
+		$fonts['Urbanist'] = true;
+	} elseif ($heading && !in_array($heading, $system_fonts, true)) {
 		$fonts[$heading] = true;
 	}
 

@@ -464,7 +464,7 @@ include('common/header.php');
 <section id="vision" style="padding-top: 20px">
   <div class="wrap duo">
     <article class="dcard reveal">
-      <div class="bg" style="background-image: url('<?= e(dre_img(BASE_URL . 'images/qurat-and-mudi.jpg', 800)) ?>')"></div>
+      <div class="bg" style="background-image: url('<?= e(dre_img(BASE_URL . 'images/Qurat-&-Mudasir-c.webp', 800)) ?>')"></div>
       <div class="dc-in glass on-img">
         <span class="eyebrow">Meet the vision behind DRE</span>
         <h3>Built on relationships, <em class="gold-text">driven by results.</em></h3>
@@ -473,7 +473,7 @@ include('common/header.php');
       </div>
     </article>
     <article class="dcard reveal">
-      <div class="bg" style="background-image: url('<?= e(dre_img(BASE_URL . 'images/town-square-office.jpg', 800)) ?>')"></div>
+      <div class="bg" style="background-image: url('<?= e(dre_img(BASE_URL . 'images/Townsquare-Branch_image-c.webp', 800)) ?>')"></div>
       <div class="dc-in glass on-img">
         <span class="eyebrow">Town Square Branch</span>
         <h3>Making property decisions <em class="gold-text">easier across Dubai.</em></h3>

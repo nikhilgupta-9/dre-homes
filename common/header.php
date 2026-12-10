@@ -349,7 +349,7 @@ $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
         continue;
     }
     $resolved_page_css = $resolve_css($css);
-    $page_css_version = $defer_style && $css === 'assets/css/pages/developers-single.css' ? '?v=4' : ($css === 'assets/css/pages/developers.css' ? '?v=2' : ($resolved_page_css === 'assets/css/suggest.min.css' ? '?v=2' : ''));
+    $page_css_version = $defer_style && $css === 'assets/css/pages/developers-single.css' ? '?v=4' : ($css === 'assets/css/pages/developers.css' ? '?v=2' : ($resolved_page_css === 'assets/css/suggest.min.css' ? '?v=2' : ($css === 'assets/css/pages/blog-freehold-vs-leasehold.css' ? '?v=2' : '')));
     ?>
     <?php if ($defer_style): ?>
     <link rel="stylesheet" href="<?= htmlspecialchars(asset_url($resolved_page_css) . $page_css_version) ?>" media="print" onload="this.media='all';this.onload=null" />

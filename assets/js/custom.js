@@ -626,9 +626,10 @@
       var chunkIndex = 0;
       var playing = false;
 
-      // Splits the article into <=180 char pieces on word boundaries — the TTS
-      // proxy (ajax/tts.php) is a per-request Google Translate TTS call with a
-      // practical length limit, so a long article is read as a queue of clips.
+      // Splits the article into <=900 char pieces on word boundaries, so a long article is
+      // read as a short queue of clips instead of dozens of tiny ones — fewer requests to
+      // the TTS proxy (ajax/tts.php) means fewer chances of hitting the free Edge TTS
+      // endpoint's occasional rate limit mid-article.
       function chunkText(text, max) {
         var words = text.split(/\s+/);
         var out = [];
@@ -684,7 +685,11 @@
         var text = articleText();
         if (!text) return;
 
-        chunks = chunkText(text, 180);
+        var titleEl = document.querySelector("h1.title, .ar-head h1, h1");
+        var title = titleEl ? titleEl.textContent.replace(/\s+/g, " ").trim() : "";
+        var intro = title ? "This is " + title + ". This voice is by AI. Now, let's begin." : "This voice is by AI. Now, let's begin.";
+
+        chunks = [intro].concat(chunkText(text, 900));
         chunkIndex = 0;
         playing = true;
         listenBtn.setAttribute("aria-pressed", "true");

@@ -246,7 +246,7 @@ $legal_line = "Registered in Dubai, UAE · License No. $license · RERA office $
       ? (string) $page['site_js']
       : 'assets/js/site.js';
     $site_js_ver = $site_js_path === 'assets/js/site.js'
-      ? '?v=5'
+      ? '?v=6'
       : '?v=' . (@filemtime(dirname(__DIR__) . '/' . ltrim($site_js_path, '/')) ?: '1');
     ?>
     <script src="<?= asset_url($site_js_path) . $site_js_ver ?>" defer></script>

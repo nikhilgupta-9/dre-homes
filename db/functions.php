@@ -6403,6 +6403,7 @@ function get_mortgage_advisory_page_data()
 	return [
 		'heading' => $heading,
 		'sub_heading' => $sub_heading,
+		'hero_description' => $sub_heading,
 		'service' => $service,
 		'name' => $name,
 		'content' => $service['serv_sec_content'] ?? '',
@@ -6803,6 +6804,8 @@ function get_bank_account_opening_data()
 	$meta_title = !empty($service['meta_title']) ? trim($service['meta_title']) : ($name . ' | DRE Homes');
 	$meta_description = !empty($service['meta_description']) ? trim($service['meta_description']) : 'How to open a bank account in the UAE — a simple guide for citizens, residents and non-residents.';
 	$meta_keyword = !empty($service['meta_keyword']) ? trim($service['meta_keyword']) : 'Bank Account Opening, UAE bank account, open bank account Dubai';
+	// Admin > Services > Edit Service Section > Hero description. Falls back to the meta description until set.
+	$hero_description = trim((string) ($service['serv_sec_hero_desc'] ?? '')) ?: $meta_description;
 
 	// Other services for bottom grid
 	$other_rows = db_all("SELECT serv_sec_id, serv_sec_name, serv_sec_slug FROM tbl_service_section WHERE is_active = '1' AND serv_sec_id != 7 ORDER BY serv_sec_id ASC");
@@ -6822,6 +6825,7 @@ function get_bank_account_opening_data()
 		'service' => $service,
 		'name' => $name,
 		'banner_img' => $banner_img,
+		'hero_description' => $hero_description,
 		'meta_tags' => [
 			'meta_title' => $meta_title,
 			'meta_description' => $meta_description,
@@ -6855,6 +6859,8 @@ function get_business_licenses_data()
 	$meta_title = !empty($service['meta_title']) ? trim($service['meta_title']) : ($name . ' | DRE Homes');
 	$meta_description = !empty($service['meta_description']) ? trim($service['meta_description']) : 'Everything you need to set up a business in the UAE — license types, legal structures, documents and the key steps to get started.';
 	$meta_keyword = !empty($service['meta_keyword']) ? trim($service['meta_keyword']) : 'Business Licenses in the UAE: What you need to know';
+	// Admin > Services > Edit Service Section > Hero description. Falls back to the meta description until set.
+	$hero_description = trim((string) ($service['serv_sec_hero_desc'] ?? '')) ?: $meta_description;
 
 	// Other services for bottom grid
 	$other_rows = db_all("SELECT serv_sec_id, serv_sec_name, serv_sec_slug FROM tbl_service_section WHERE is_active = '1' AND serv_sec_id != 8 ORDER BY serv_sec_id ASC");
@@ -6875,6 +6881,7 @@ function get_business_licenses_data()
 		'name' => $name,
 		'banner_img' => $banner_img,
 		'content' => $service['serv_sec_content'] ?? '',
+		'hero_description' => $hero_description,
 		'meta_tags' => [
 			'meta_title' => $meta_title,
 			'meta_description' => $meta_description,
@@ -6908,6 +6915,8 @@ function get_relocation_service_data()
 	$meta_title = !empty($service['meta_title']) ? trim($service['meta_title']) : ($name . ' | DRE Homes');
 	$meta_description = !empty($service['meta_description']) ? trim($service['meta_description']) : 'End-to-end relocation for individuals and corporates — so your move to your new home is quick and stress-free.';
 	$meta_keyword = !empty($service['meta_keyword']) ? trim($service['meta_keyword']) : 'Relocation Service, UAE relocation, corporate relocation Dubai, move to Dubai';
+	// Admin > Services > Edit Service Section > Hero description. Falls back to the meta description until set.
+	$hero_description = trim((string) ($service['serv_sec_hero_desc'] ?? '')) ?: $meta_description;
 
 	// Other services for bottom grid
 	$other_rows = db_all("SELECT serv_sec_id, serv_sec_name, serv_sec_slug FROM tbl_service_section WHERE is_active = '1' AND serv_sec_id != 6 ORDER BY serv_sec_id ASC");
@@ -6927,6 +6936,7 @@ function get_relocation_service_data()
 		'service' => $service,
 		'name' => $name,
 		'banner_img' => $banner_img,
+		'hero_description' => $hero_description,
 		'content' => $service['serv_sec_content'] ?? '',
 		'meta_tags' => [
 			'meta_title' => $meta_title,
@@ -6960,6 +6970,8 @@ function get_property_investment_consultancy_data()
 	$meta_title = !empty($service['meta_title']) ? trim($service['meta_title']) : ($name . ' | DRE Homes');
 	$meta_description = !empty($service['meta_description']) ? trim($service['meta_description']) : 'Strategic and honest property and investment advice in Dubai — sourcing, due diligence, negotiation and asset management with DRE Homes.';
 	$meta_keyword = !empty($service['meta_keyword']) ? trim($service['meta_keyword']) : 'Property and Investment Consultancy, Dubai property investment, real estate consultancy Dubai, asset management Dubai';
+	// Admin > Services > Edit Service Section > Hero description. Falls back to the meta description until set.
+	$hero_description = trim((string) ($service['serv_sec_hero_desc'] ?? '')) ?: $meta_description;
 
 	// Other services for bottom grid
 	$other_rows = db_all("SELECT serv_sec_id, serv_sec_name, serv_sec_slug FROM tbl_service_section WHERE is_active = '1' AND serv_sec_id != 3 ORDER BY serv_sec_id ASC");
@@ -6980,6 +6992,7 @@ function get_property_investment_consultancy_data()
 		'name' => $name,
 		'banner_img' => $banner_img,
 		'content' => $service['serv_sec_content'] ?? '',
+		'hero_description' => $hero_description,
 		'meta_tags' => [
 			'meta_title' => $meta_title,
 			'meta_description' => $meta_description,
@@ -7437,6 +7450,8 @@ function get_property_management_data()
 	$meta_title = !empty($service['meta_title']) ? trim($service['meta_title']) : (!empty($tag_meta['meta_title']) ? trim($tag_meta['meta_title']) : ($name . ' | DRE Homes'));
 	$meta_description = !empty($service['meta_description']) ? trim($service['meta_description']) : (!empty($tag_meta['meta_description']) ? trim($tag_meta['meta_description']) : 'Your leading property management partner in Dubai — comprehensive services designed to enhance your property’s value and ensure unparalleled satisfaction for both owners and tenants.');
 	$meta_keyword = !empty($service['meta_keyword']) ? trim($service['meta_keyword']) : (!empty($tag_meta['meta_keyword']) ? trim($tag_meta['meta_keyword']) : 'Property Management, Dubai Property Management');
+	// Admin > Services > Edit Service Section > Hero description. Falls back to the meta description until set.
+	$hero_description = trim((string) ($service['serv_sec_hero_desc'] ?? '')) ?: $meta_description;
 
 	// Other services for bottom grid or navigation
 	$other_rows = db_all("SELECT serv_sec_id, serv_sec_name, serv_sec_slug FROM tbl_service_section WHERE is_active = '1' AND serv_sec_id != 11 AND serv_sec_slug != 'property-management' ORDER BY serv_sec_id ASC");
@@ -7457,6 +7472,7 @@ function get_property_management_data()
 		'name' => $name,
 		'banner_img' => $banner_img,
 		'content' => $service['serv_sec_content'] ?? '',
+		'hero_description' => $hero_description,
 		'meta_tags' => [
 			'meta_title' => $meta_title,
 			'meta_description' => $meta_description,

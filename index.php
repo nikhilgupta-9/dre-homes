@@ -710,10 +710,12 @@ include('common/header.php');
           autocomplete="tel" required="" aria-label="Phone number or WhatsApp" />
         <input type="hidden" name="phone_full" id="ctaPhoneFull" />
         <div class="err" id="ctaPhoneErr" role="alert">Please enter a valid phone number.</div>
+        <input class="form-control" name="email" type="email" placeholder="Email address" autocomplete="email" aria-label="Email address" />
         <input class="form-control" name="message" placeholder="What are you looking for?" aria-label="What are you looking for?" />
         <input type="hidden" name="download_type" value="Home Consultation Form" />
         <input type="hidden" name="page_url" value="<?= e(BASE_URL) ?>" />
         <div class="err" id="ctaFormErr" role="alert"></div>
+        <div class="ok" id="ctaFormOk" role="status"></div>
         <button type="submit" class="btn btn-gold" style="justify-content: center; margin-top: 6px">Request a call back</button>
       </form>
     </div>

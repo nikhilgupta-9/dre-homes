@@ -900,7 +900,6 @@
         int = m * n - loan,
         tot = pr + int;
       $("cDpV").textContent = dp.value + "%";
-      $("cDpA").textContent = f0(pr * d);
       $("cYrV").textContent = yr.value + (yr.value == 1 ? " year" : " years");
       $("cLbl").textContent = freq === "m" ? "Estimated monthly payment" : "Estimated annual payment";
       $("cOut").textContent = pr ? f0(freq === "m" ? m : m * 12) : "—";

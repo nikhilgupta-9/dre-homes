@@ -114,6 +114,7 @@ $entity = [
   'fields' => [
   ['name' => 'name', 'col' => 'serv_sec_name', 'label' => 'Service name', 'type' => 'text', 'required' => true, 'placeholder' => 'Mortgage Advisory', 'ai' => 'heading'],
   ['name' => 'content', 'col' => 'serv_sec_content', 'label' => 'Page text', 'type' => 'rich', 'max' => 0, 'required' => true, 'help' => 'Everything a visitor reads on the service page.', 'ai' => 'improve', 'guide' => true],
+  ['name' => 'hero_desc', 'col' => 'serv_sec_hero_desc', 'label' => 'Hero description (shown on the page, below the title)', 'type' => 'textarea', 'max' => 0, 'count' => 220, 'rows' => 2, 'help' => 'The line visitors see under the big heading at the top of the page. Separate from the meta description below, which only search engines and shared links see.', 'ai' => 'improve'],
   ['name' => 'slug', 'col' => 'serv_sec_slug', 'label' => 'Page address (slug)', 'type' => 'slug', 'from' => 'name', 'max' => 200, 'section' => 'Search engines and sharing'],
   ['name' => 'meta_title', 'col' => 'meta_title', 'label' => 'Meta title', 'type' => 'text', 'count' => 60, 'ai' => 'meta_title', 'section' => 'Search engines and sharing'],
   ['name' => 'meta_description', 'col' => 'meta_description', 'label' => 'Meta description', 'type' => 'textarea', 'max' => 0, 'count' => 160, 'ai' => 'meta_description', 'section' => 'Search engines and sharing'],

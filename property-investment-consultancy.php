@@ -38,7 +38,7 @@ include('common/header.php');
         <span class="eyebrow">Services · Investment</span>
         <h1 class="serif"><?= $hero_title_html ?></h1>
         <p class="sub">
-          <?= e($meta_tags['meta_description']) ?>
+          <?= e($data['hero_description']) ?>
         </p>
         <div class="story-cta">
           <a class="btn btn-gold" href="#contact">Talk to a consultant →</a

@@ -1547,6 +1547,16 @@ body .iti--fullscreen-popup.iti--container {
 .form .err.on {
   display: block;
 }
+.form .ok {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--gold, #d4af37);
+  margin: 2px 4px 2px;
+  display: none;
+}
+.form .ok.on {
+  display: block;
+}
 .form input.bad {
   border-color: #e07a5f;
 }

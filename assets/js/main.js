@@ -418,6 +418,11 @@ if (ctaForm) {
     errBox.classList.remove("on");
     errBox.textContent = "";
   }
+  const okBoxReset = document.getElementById("ctaFormOk");
+  if (okBoxReset) {
+    okBoxReset.classList.remove("on");
+    okBoxReset.textContent = "";
+  }
   const nameIn = f.querySelector('[name="name"]');
   if (nameIn && !nameIn.value.trim()) {
     nameIn.classList.add("bad");
@@ -511,7 +516,23 @@ if (ctaForm) {
     .then(r => r.json())
     .then(res => {
       if (res && res.status === "success") {
-        f.innerHTML = "<p class='serif' style='font-size:26px;color:var(--gold,#d4af37);padding:20px 0;'>Thank you — an advisor will be in touch shortly.</p>";
+        let okBox = document.getElementById("ctaFormOk");
+        if (!okBox) {
+          okBox = document.createElement("div");
+          okBox.id = "ctaFormOk";
+          okBox.className = "ok";
+          okBox.setAttribute("role", "status");
+          (btn || getSubmitBtn())?.insertAdjacentElement("afterend", okBox);
+        }
+        okBox.textContent = (res && res.msg) || "Thank you — an advisor will be in touch shortly.";
+        okBox.classList.add("on");
+        f.reset();
+        if (iti) iti.setNumber("");
+        if (hiddenPhone) hiddenPhone.value = "";
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = origText;
+        }
       } else {
         showErr((res && res.msg) || "There was an error submitting your request. Please try again.");
         if (btn) {

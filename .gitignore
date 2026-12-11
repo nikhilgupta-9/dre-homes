@@ -15,6 +15,9 @@
 # PHP dependencies — regenerate with `composer install` (composer.json/composer.lock are committed).
 /vendor/
 
+# JS test dependencies — regenerate with `npm install` (package.json/package-lock.json are committed).
+/node_modules/
+
 # OS / zip-extraction junk
 .DS_Store
 __MACOSX/

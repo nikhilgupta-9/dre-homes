@@ -618,64 +618,241 @@
       }
     }
 
-    if (listenBtn) {
+    if (listenBtn && window.speechSynthesis) {
+      // Reads the article out loud using only the browser's own built-in Web Speech API
+      // (window.speechSynthesis) — no model download, no WebAssembly, nothing to load: it
+      // starts speaking the instant Listen is pressed and costs nothing to run.
       var listenLabel = document.getElementById("arListenLabel");
       var listenLang = document.getElementById("arListenLang");
-      var audio = document.getElementById("arListenAudio");
+
       var chunks = [];
       var chunkIndex = 0;
       var playing = false;
+      var voices = [];
+      // Bumped on every stop/restart so a chunk's onend from a previous click/language-switch
+      // can tell it's stale and not keep speaking.
+      var speakToken = 0;
+      // Chrome has a long-standing bug (worst on macOS) where speechSynthesis silently goes to
+      // sleep after ~15 seconds of speaking and every utterance after that plays with no sound
+      // at all, even though .speaking stays true — a pause()/resume() kick every few seconds
+      // keeps it awake. Also cleared on stop.
+      var keepAliveTimer = null;
+      // A real, human-recorded-sounding narration the server generates once per article+
+      // language and caches as a static .mp3 (ajax/blog-audio.php) — tried first when the
+      // button carries a data-slug; the browser's own voice above is the fallback if that
+      // request fails or the button has no slug (e.g. a page that isn't a blog article).
+      var serverAudioEl = null;
 
-      // Splits the article into <=900 char pieces on word boundaries, so a long article is
-      // read as a short queue of clips instead of dozens of tiny ones — fewer requests to
-      // the TTS proxy (ajax/tts.php) means fewer chances of hitting the free Edge TTS
-      // endpoint's occasional rate limit mid-article.
-      function chunkText(text, max) {
-        var words = text.split(/\s+/);
-        var out = [];
-        var current = "";
-        words.forEach(function (w) {
-          if (current && (current + " " + w).length > max) {
-            out.push(current);
-            current = w;
-          } else {
-            current = current ? current + " " + w : w;
-          }
+      function loadVoices() {
+        voices = window.speechSynthesis.getVoices() || [];
+      }
+      loadVoices();
+      if ("onvoiceschanged" in window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+      }
+
+      // Ranks a voice: the plain on-device system voice (e.g. macOS's default "Samantha") is
+      // the most robotic-sounding option most browsers offer, so it's ranked lowest here —
+      // below both Chrome's smoother "Google ..." network voices and any voice whose name
+      // advertises itself as higher quality (Natural/Neural/Enhanced/Premium/Siri/Online).
+      function voiceScore(v) {
+        var name = (v.name || "").toLowerCase();
+        var QUALITY_HINTS = ["natural", "neural", "enhanced", "premium", "siri", "online", "google"];
+        var hit = QUALITY_HINTS.some(function (hint) {
+          return name.indexOf(hint) !== -1;
         });
-        if (current) out.push(current);
+        if (hit) return 2;
+        return v.localService ? 1 : 0;
+      }
+
+      function byQuality(list) {
+        return list.slice().sort(function (a, b) {
+          return voiceScore(b) - voiceScore(a);
+        });
+      }
+
+      // Picks the best-sounding available voice for a language (e.g. "hi-IN"): exact match
+      // first, then any voice for the same base language, then any voice at all — always
+      // returning *some* voice if the browser has any, so a missing match for this exact
+      // language never leaves the utterance's voice unset (which can end up silent on some
+      // systems, notably macOS Chrome).
+      function pickVoice(lang) {
+        if (!voices.length) return null;
+        var prefix = lang.split("-")[0].toLowerCase();
+
+        var exact = voices.filter(function (v) {
+          return v.lang && v.lang.toLowerCase() === lang.toLowerCase();
+        });
+        if (exact.length) return byQuality(exact)[0];
+
+        var partial = voices.filter(function (v) {
+          return v.lang && v.lang.toLowerCase().indexOf(prefix) === 0;
+        });
+        if (partial.length) return byQuality(partial)[0];
+
+        return byQuality(voices)[0] || null;
+      }
+
+      // Splits the article into short sentence-sized pieces: long single utterances can
+      // silently stop partway through in some browsers, so reading many short ones is safer.
+      function chunkText(text, max) {
+        // Split on sentence-ending punctuation without a lookbehind (unsupported in older
+        // Safari/iOS, where it breaks parsing of this whole file, so the Listen button —
+        // and everything else here — silently stops responding to clicks).
+        var sentences = text.replace(/([.!?])\s+/g, "$1\n").split("\n");
+        var out = [];
+        sentences.forEach(function (s) {
+          while (s.length > max) {
+            var cut = s.lastIndexOf(" ", max);
+            if (cut <= 0) cut = max;
+            out.push(s.slice(0, cut));
+            s = s.slice(cut).trim();
+          }
+          if (s) out.push(s);
+        });
         return out;
+      }
+
+      function stopKeepAlive() {
+        if (keepAliveTimer) {
+          window.clearInterval(keepAliveTimer);
+          keepAliveTimer = null;
+        }
+      }
+
+      function startKeepAlive() {
+        stopKeepAlive();
+        keepAliveTimer = window.setInterval(function () {
+          if (!window.speechSynthesis.speaking) return;
+          window.speechSynthesis.pause();
+          window.speechSynthesis.resume();
+        }, 4000);
       }
 
       function stopListening() {
         playing = false;
-        audio.pause();
-        audio.removeAttribute("src");
-        audio.load();
+        speakToken++;
+        stopKeepAlive();
+        window.speechSynthesis.cancel();
+        if (serverAudioEl) {
+          serverAudioEl.pause();
+          serverAudioEl.removeAttribute("src");
+          serverAudioEl = null;
+        }
         listenBtn.setAttribute("aria-pressed", "false");
         listenBtn.classList.remove("is-loading");
         if (listenLabel) listenLabel.textContent = "Listen";
       }
 
-      function playChunk(lang) {
-        if (!playing || chunkIndex >= chunks.length) {
-          stopListening();
+      function speakChunk(lang, token) {
+        if (!playing || token !== speakToken || chunkIndex >= chunks.length) {
+          if (playing) stopListening();
           return;
         }
-        listenBtn.classList.add("is-loading");
-        audio.src = base_url + "ajax/tts.php?lang=" + encodeURIComponent(lang) + "&text=" + encodeURIComponent(chunks[chunkIndex]);
-        audio.play().catch(stopListening);
+        var utter = new SpeechSynthesisUtterance(chunks[chunkIndex]);
+        utter.lang = lang;
+        var voice = pickVoice(lang);
+        if (voice) utter.voice = voice;
+        // A touch slower than the default, with pitch left completely neutral, reads noticeably
+        // smoother and less clipped/robotic than rate 1 on most built-in voices.
+        utter.rate = 0.95;
+        utter.pitch = 1;
+
+        utter.onend = function () {
+          if (token !== speakToken) return;
+          chunkIndex++;
+          speakChunk(lang, token);
+        };
+        utter.onerror = function () {
+          if (playing && token === speakToken) stopListening();
+        };
+        window.speechSynthesis.speak(utter);
       }
 
-      audio.addEventListener("playing", function () {
+      // Speaks via the browser's own voice — the fallback used when there's no article slug
+      // to ask the server for a real narration, or that request failed.
+      function startSpeaking(lang) {
+        var token = ++speakToken;
+        if (listenLabel) listenLabel.textContent = "Stop";
+        // Clearing any stuck queue once, right before this listening session starts, is a
+        // defensive measure against a Chrome bug where a leftover utterance (from an earlier
+        // click, or even an earlier page before a soft navigation) can leave the engine
+        // reporting .speaking as true forever, silently swallowing the next speak() call.
+        window.speechSynthesis.cancel();
+        speakChunk(lang, token);
+        startKeepAlive();
+      }
+
+      // Plays the server-generated narration MP3 for this article+language. Falls back to the
+      // browser's own voice if the file itself ever fails to play (corrupt/empty download).
+      // Reuses the <audio> element the click handler already started playing (see
+      // unlockServerAudio below) instead of creating a new one here: by the time this runs,
+      // the fetch() in begin() has already crossed a network round-trip, and browsers (Safari
+      // especially) no longer treat that as "within" the click — a brand new Audio().play()
+      // called at this point is silently blocked, so nothing is ever heard.
+      function playServerAudio(url, lang, token) {
+        if (!serverAudioEl) serverAudioEl = new Audio();
+        serverAudioEl.onended = function () {
+          if (token === speakToken) stopListening();
+        };
+        serverAudioEl.onerror = function () {
+          if (token !== speakToken || !playing) return;
+          serverAudioEl = null;
+          startSpeaking(lang);
+        };
+        serverAudioEl.src = url;
+        serverAudioEl.play().catch(function () {
+          if (token !== speakToken || !playing) return;
+          serverAudioEl = null;
+          startSpeaking(lang);
+        });
         listenBtn.classList.remove("is-loading");
-      });
-      audio.addEventListener("ended", function () {
-        chunkIndex++;
-        playChunk(listenLang ? listenLang.value : "en-US");
-      });
-      audio.addEventListener("error", function () {
-        if (playing) stopListening();
-      });
+        if (listenLabel) listenLabel.textContent = "Stop";
+      }
+
+      // Called synchronously from the click handler, before the async fetch in begin(): starts
+      // a silent, empty <audio> playing right now, while the click's "user activation" is still
+      // live. Swapping its .src later (in playServerAudio) and calling .play() again on the same
+      // already-unlocked element is allowed even after the gesture has expired.
+      function unlockServerAudio() {
+        if (serverAudioEl) {
+          serverAudioEl.pause();
+          serverAudioEl.removeAttribute("src");
+        }
+        serverAudioEl = new Audio();
+        serverAudioEl.play().catch(function () {});
+      }
+
+      // Asks the server for this article's cached (or newly generated) narration in the given
+      // language; starts speaking it, or falls back to the browser's own voice if the server
+      // has no slug to work with, the request fails, or it reports no usable audio.
+      function begin(slug, lang, token) {
+        if (!slug) {
+          startSpeaking(lang);
+          return;
+        }
+        if (listenLabel) listenLabel.textContent = "Loading…";
+        listenBtn.classList.add("is-loading");
+        var fd = new FormData();
+        fd.append("slug", slug);
+        fd.append("lang", lang);
+        fetch(base_url + "ajax/blog-audio.php", { method: "POST", body: fd })
+          .then(function (r) {
+            return r.json();
+          })
+          .then(function (r) {
+            if (token !== speakToken || !playing) return;
+            if (r && r.status === "success" && r.url) {
+              playServerAudio(r.url, lang, token);
+            } else {
+              startSpeaking(lang);
+            }
+          })
+          .catch(function () {
+            if (token !== speakToken || !playing) return;
+            startSpeaking(lang);
+          });
+      }
 
       listenBtn.addEventListener("click", function () {
         if (playing) {
@@ -687,28 +864,39 @@
 
         var titleEl = document.querySelector("h1.title, .ar-head h1, h1");
         var title = titleEl ? titleEl.textContent.replace(/\s+/g, " ").trim() : "";
-        var intro = title ? "This is " + title + ". This voice is by AI. Now, let's begin." : "This voice is by AI. Now, let's begin.";
+        var disclaimer = "This voice is generated by AI for DRE Homes users.";
+        var intro = title ? title + ". " + disclaimer : disclaimer;
 
-        chunks = [intro].concat(chunkText(text, 900));
+        chunks = [intro].concat(chunkText(text, 220));
         chunkIndex = 0;
         playing = true;
         listenBtn.setAttribute("aria-pressed", "true");
-        if (listenLabel) listenLabel.textContent = "Stop";
-        playChunk(listenLang ? listenLang.value : "en-US");
+        var token = ++speakToken;
+        var slug = listenBtn.dataset.slug || "";
+        if (slug) unlockServerAudio();
+        begin(slug, listenLang ? listenLang.value : "en-US", token);
       });
 
       if (listenLang) {
         listenLang.addEventListener("change", function () {
-          // Switch languages immediately instead of just going silent: replay the
-          // current chunk (and the rest of the queue) in the newly picked language.
-          if (playing) {
-            audio.pause();
-            playChunk(listenLang.value);
+          // Switch languages/voices immediately instead of just going silent: restart on the
+          // newly picked language (server narration if there's a slug, browser voice if not).
+          if (!playing) return;
+          window.speechSynthesis.cancel();
+          if (serverAudioEl) {
+            serverAudioEl.pause();
+            serverAudioEl = null;
           }
+          var token = ++speakToken;
+          var slug = listenBtn.dataset.slug || "";
+          if (slug) unlockServerAudio();
+          begin(slug, listenLang.value, token);
         });
       }
 
       window.addEventListener("beforeunload", stopListening);
+    } else if (listenBtn) {
+      listenBtn.hidden = true;
     }
   })();
 

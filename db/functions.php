@@ -8041,6 +8041,156 @@ function get_wishlist_admin_stats($days = 30)
 	];
 }
 
+/* ---- Blog audio (Listen, server-generated) ----
+   Generates a real narration for a blog article once per article+language and caches it as a
+   static .mp3 under admin_nsrdwsc/assets/media/blog/audio/ — every visitor after the first
+   just gets that cached file served, so this costs nothing on repeat requests (fits shared
+   hosting: no model, no background process, just a one-time outbound HTTP call per chunk).
+   Uses Google Translate's free, keyless TTS endpoint — the same voice Google Translate's own
+   "listen" button uses. It is an unofficial endpoint with no documented uptime/rate guarantee
+   and a short per-request text limit, so callers must treat a failure here as expected and
+   fall back to the browser's own voice (done in custom.js). StreamElements' TTS endpoint,
+   used here previously, now returns 401 (it started requiring an API key), hence this one. */
+
+function blog_audio_cache_dir()
+{
+    return __DIR__ . '/../admin_nsrdwsc/assets/media/blog/audio/';
+}
+
+function blog_audio_lang_code($lang)
+{
+    // Accepts a BCP-47 tag like "hi-IN" (from the Listen language <select>) and returns the
+    // two-letter code Google Translate's endpoint expects ("hi").
+    $prefix = strtolower(substr((string) $lang, 0, 2));
+    return $prefix !== '' ? $prefix : 'en';
+}
+
+function blog_audio_cache_path($slug, $lang)
+{
+    $safe = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
+    return blog_audio_cache_dir() . $safe . '-' . blog_audio_lang_code($lang) . '.mp3';
+}
+
+function blog_audio_cache_url($slug, $lang)
+{
+    $safe = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
+    return BASE_URL_IMG . 'blog/audio/' . $safe . '-' . blog_audio_lang_code($lang) . '.mp3';
+}
+
+// Splits narration text into pieces short enough for one TTS request — Google Translate's
+// endpoint silently truncates (or errors on) anything much past ~200 characters — breaking on
+// sentence boundaries where possible.
+function chunk_text_for_tts($text, $max = 180)
+{
+    $sentences = preg_split('/(?<=[.!?])\s+/', $text) ?: [$text];
+    $out = [];
+    foreach ($sentences as $s) {
+        while (mb_strlen($s) > $max) {
+            $cut = mb_strrpos(mb_substr($s, 0, $max), ' ');
+            if ($cut === false || $cut <= 0) {
+                $cut = $max;
+            }
+            $out[] = trim(mb_substr($s, 0, $cut));
+            $s = trim(mb_substr($s, $cut));
+        }
+        if ($s !== '') {
+            $out[] = $s;
+        }
+    }
+    return $out;
+}
+
+// Fetches one chunk's narration as MP3 bytes from Google Translate's TTS endpoint, or false on
+// any failure (network error, non-200 response, empty/too-small body) — never throws, so the
+// caller can fall back.
+function fetch_tts_chunk_mp3($text, $lang_code)
+{
+    $url = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' . rawurlencode($lang_code)
+        . '&q=' . rawurlencode($text);
+
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        ]);
+        $body = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        if ($body === false || $code !== 200 || strlen($body) < 500) {
+            return false;
+        }
+        return $body;
+    }
+
+    if (ini_get('allow_url_fopen')) {
+        $context = stream_context_create(['http' => [
+            'timeout' => 15,
+            'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n",
+        ]]);
+        $body = @file_get_contents($url, false, $context);
+        if ($body === false || strlen($body) < 500) {
+            return false;
+        }
+        return $body;
+    }
+
+    return false;
+}
+
+// Builds (or reuses) the cached narration MP3 for a blog article in one language. Returns the
+// public URL on success, or null if the article has no text or the TTS endpoint could not be
+// reached (any already-fetched chunks for this attempt are discarded, not partially cached).
+function generate_blog_audio($slug, $lang = 'en-US')
+{
+    $cache_path = blog_audio_cache_path($slug, $lang);
+    if (is_file($cache_path) && filesize($cache_path) > 0) {
+        return blog_audio_cache_url($slug, $lang);
+    }
+
+    $blog = db_row(
+        "SELECT blog_heading, blog_short_descp, blog_long_descp FROM tbl_blog WHERE TRIM(blog_slug) = ? AND is_active = '1' LIMIT 1",
+        [$slug]
+    );
+    if (!$blog) {
+        return null;
+    }
+
+    $title = trim(html_entity_decode(strip_tags((string) $blog['blog_heading']), ENT_QUOTES, 'UTF-8'));
+    $body = trim(html_entity_decode(strip_tags((string) ($blog['blog_long_descp'] ?: $blog['blog_short_descp'])), ENT_QUOTES, 'UTF-8'));
+    $body = preg_replace('/\s+/', ' ', $body);
+    if ($body === '') {
+        return null;
+    }
+
+    $disclaimer = 'This voice is generated by AI for DRE Homes users.';
+    $intro = $title !== '' ? $title . '. ' . $disclaimer : $disclaimer;
+    $lang_code = blog_audio_lang_code($lang);
+    $chunks = array_merge(chunk_text_for_tts($intro), chunk_text_for_tts($body));
+
+    $audio = '';
+    foreach ($chunks as $chunk) {
+        $mp3 = fetch_tts_chunk_mp3($chunk, $lang_code);
+        if ($mp3 === false) {
+            return null; // bail out rather than cache a half-read article
+        }
+        $audio .= $mp3;
+    }
+
+    if (!is_dir(blog_audio_cache_dir()) && !mkdir(blog_audio_cache_dir(), 0775, true) && !is_dir(blog_audio_cache_dir())) {
+        return null; // can't create the cache folder (permissions) — nothing to serve
+    }
+    $tmp_path = $cache_path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (file_put_contents($tmp_path, $audio) === false) {
+        return null; // can't write (permissions) — don't report a URL that won't exist
+    }
+    rename($tmp_path, $cache_path); // atomic: concurrent requests never see a half-written file
+
+    return blog_audio_cache_url($slug, $lang);
+}
+
 function faq($id) {
     global $conn; // Aapka existing MySQLi database connection variable
 

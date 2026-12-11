@@ -58,7 +58,7 @@ include('common/header.php');
                   <path d="M4 6h16M4 12h10M4 18h7"></path>
                 </svg><span>Summarise</span>
               </button>
-              <button type="button" class="ar-tool-btn" id="arListenBtn" aria-pressed="false">
+              <button type="button" class="ar-tool-btn" id="arListenBtn" aria-pressed="false" data-slug="<?= htmlspecialchars($data['slug']) ?>">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
                   <path d="M11 5 6 9H3v6h3l5 4V5z"></path>
                   <path d="M16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"></path>
@@ -80,7 +80,6 @@ include('common/header.php');
                   <option value="zh-CN">中文</option>
                 </select>
               </label>
-              <audio id="arListenAudio" preload="none" style="display: none"></audio>
             </span>
           </div>
         </div>

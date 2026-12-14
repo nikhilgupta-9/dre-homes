@@ -8144,6 +8144,80 @@ function fetch_tts_chunk_mp3($text, $lang_code)
 // same one translate.google.com itself uses) — needed because the TTS endpoint above only
 // changes the *voice accent* for its `tl` language, it never translates the words. Without
 // this, picking Arabic or Hindi in the Listen language picker read the English article out
+// loud with an Arabic/Hindi-sounding voice instead of actually speaking Arabic/Hindi.
+//
+// Tried first, before fetch_google_translation(): on shared hosting the server's IP is shared
+// with many other sites, and Google's free translate_a/single endpoint rate-limits that shared
+// IP heavily (HTTP 429), so it fails consistently from such hosts. MyMemory's free, keyless API
+// (api.mymemory.translated.net) tolerates shared-hosting IPs much better. Returns false on any
+// failure, so the caller falls back to fetch_google_translation() and then to the original text.
+function fetch_mymemory_translation($text, $target_lang_code, $source_lang_code = 'en')
+{
+    static $consecutive_failures = 0;
+    if ($consecutive_failures >= 2) {
+        return false;
+    }
+
+    $text = trim((string) $text);
+    if ($text === '') {
+        return '';
+    }
+
+    $url = 'https://api.mymemory.translated.net/get?langpair=' . rawurlencode($source_lang_code) . '|' . rawurlencode($target_lang_code)
+        . '&q=' . rawurlencode($text);
+
+    $body = false;
+    if (function_exists('curl_init')) {
+        $ch = curl_init($url);
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 8,
+            CURLOPT_TIMEOUT => 15,
+            CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        ]);
+        $result = curl_exec($ch);
+        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $err = curl_error($ch);
+        curl_close($ch);
+        if ($result !== false && $code === 200) {
+            $body = $result;
+        } else {
+            error_log('MyMemory translate request failed: HTTP ' . $code . ' ' . $err);
+        }
+    } elseif (ini_get('allow_url_fopen')) {
+        $context = stream_context_create(['http' => [
+            'timeout' => 15,
+            'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n",
+        ]]);
+        $result = @file_get_contents($url, false, $context);
+        if ($result !== false) {
+            $body = $result;
+        } else {
+            error_log('MyMemory translate request failed: file_get_contents error');
+        }
+    }
+
+    if ($body === false) {
+        $consecutive_failures++;
+        return false;
+    }
+
+    $decoded = json_decode($body, true);
+    $translated = trim((string) ($decoded['responseData']['translatedText'] ?? ''));
+    // MyMemory returns a translatedText that still equals the source on quota/invalid-pair errors.
+    if ($translated === '' || stripos($translated, 'MYMEMORY WARNING') !== false || stripos($translated, 'INVALID') !== false) {
+        $consecutive_failures++;
+        return false;
+    }
+
+    $consecutive_failures = 0;
+    return $translated;
+}
+
+// changes the *voice accent* for its `tl` language, it never translates the words. Without
+// this, picking Arabic or Hindi in the Listen language picker read the English article out
 // loud with an Arabic/Hindi-sounding voice instead of actually speaking Arabic/Hindi. Returns
 // false on any failure, so the caller can fall back to the original English text.
 function fetch_google_translation($text, $target_lang_code, $source_lang_code = 'en')
@@ -8243,12 +8317,17 @@ function translate_for_narration($text, $target_lang_code, $source_lang_code = '
         return $text;
     }
 
-    $pieces = chunk_text_for_tts($text, 1500);
+    // MyMemory's free tier limits each request to ~500 bytes, well under Google's own limit,
+    // so chunks are kept small enough for either translator to accept.
+    $pieces = chunk_text_for_tts($text, 450);
     $translated = [];
     foreach ($pieces as $piece) {
-        $result = fetch_google_translation($piece, $target_lang_code, $source_lang_code);
+        $result = fetch_mymemory_translation($piece, $target_lang_code, $source_lang_code);
         if ($result === false) {
-            return $text; // one piece failed — speak the original rather than a mixed result
+            $result = fetch_google_translation($piece, $target_lang_code, $source_lang_code);
+        }
+        if ($result === false) {
+            return $text; // one piece failed on both translators — speak the original rather than a mixed result
         }
         $translated[] = $result;
     }

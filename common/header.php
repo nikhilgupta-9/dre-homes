@@ -75,8 +75,11 @@ $currencies = ['AED', 'USD', 'EUR', 'INR', 'GBP', 'AUD', 'CAD', 'CHF', 'CNY', 'J
 $toll_free = $footer_info['footer_contact_number'] ?? '800 37373';
 ?>
 <!doctype html>
-<html lang="en">
+<html lang="<?= e($page['lang'] ?? 'en') ?>" dir="<?= e($page['dir'] ?? 'ltr') ?>">
   <head>
+    <?php foreach ($page['hreflang'] ?? [] as $hl): ?>
+    <link rel="alternate" hreflang="<?= e($hl['lang']) ?>" href="<?= htmlspecialchars($hl['url']) ?>" />
+    <?php endforeach; ?>
     <meta charset="utf-8" />
     <meta http-equiv="x-ua-compatible" content="ie=edge" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />

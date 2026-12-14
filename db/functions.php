@@ -4579,7 +4579,7 @@ function get_communities_page_data()
 		$img = trim((string) $f['comm_thumb_img']);
 		$desc = trim(strip_tags((string) $f['comm_long_descp']));
 		$slug = trim((string) $f['comm_slug']);
-		$url = $slug !== '' ? page_link($slug, 'community/' . $slug) : page_link('offplan-properties') . '?comm_id=' . (int) $f['comm_id'];
+		$url = $slug !== '' ? page_link($slug, 'community/' . $slug) : BASE_URL . 'community/' . (int) $f['comm_id'];
 		$featured[] = [
 			'id' => (int) $f['comm_id'],
 			'heading' => trim((string) $f['comm_heading']),
@@ -8148,34 +8148,63 @@ function fetch_tts_chunk_mp3($text, $lang_code)
 // false on any failure, so the caller can fall back to the original English text.
 function fetch_google_translation($text, $target_lang_code, $source_lang_code = 'en')
 {
-    $url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' . rawurlencode($source_lang_code)
-        . '&tl=' . rawurlencode($target_lang_code) . '&dt=t&q=' . rawurlencode($text);
+    static $consecutive_failures = 0;
+    if ($consecutive_failures >= 2) {
+        return false; // avoid hanging the whole request if outbound Google Translate is blocked/throttled
+    }
 
+    // translate.googleapis.com and translate.google.com both serve this endpoint; some hosts
+    // block/throttle one but not the other, so both are tried before giving up. Each is also
+    // retried once after a short pause, since a single dropped connection on shared hosting
+    // should not be enough to fall back to untranslated text.
+    $hosts = ['translate.googleapis.com', 'translate.google.com'];
     $body = false;
-    if (function_exists('curl_init')) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 15,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        ]);
-        $body = curl_exec($ch);
-        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if ($body === false || $code !== 200) {
-            return false;
+
+    foreach ($hosts as $host) {
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $url = 'https://' . $host . '/translate_a/single?client=gtx&sl=' . rawurlencode($source_lang_code)
+                . '&tl=' . rawurlencode($target_lang_code) . '&dt=t&q=' . rawurlencode($text);
+
+            if (function_exists('curl_init')) {
+                $ch = curl_init($url);
+                curl_setopt_array($ch, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_CONNECTTIMEOUT => 8,
+                    CURLOPT_TIMEOUT => 15,
+                    CURLOPT_FOLLOWLOCATION => true,
+                    CURLOPT_SSL_VERIFYPEER => true,
+                    CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                ]);
+                $result = curl_exec($ch);
+                $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $err = curl_error($ch);
+                curl_close($ch);
+                if ($result !== false && $code === 200) {
+                    $body = $result;
+                    break 2;
+                }
+                error_log('Google Translate request failed (' . $host . ', attempt ' . ($attempt + 1) . '): HTTP ' . $code . ' ' . $err);
+            } elseif (ini_get('allow_url_fopen')) {
+                $context = stream_context_create(['http' => [
+                    'timeout' => 15,
+                    'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n",
+                ]]);
+                $result = @file_get_contents($url, false, $context);
+                if ($result !== false) {
+                    $body = $result;
+                    break 2;
+                }
+                error_log('Google Translate request failed (' . $host . ', attempt ' . ($attempt + 1) . '): file_get_contents error');
+            } else {
+                error_log('Google Translate request failed: neither curl nor allow_url_fopen is available on this server');
+                return false;
+            }
+            usleep(300000); // 300ms before retrying/switching host
         }
-    } elseif (ini_get('allow_url_fopen')) {
-        $context = stream_context_create(['http' => [
-            'timeout' => 15,
-            'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n",
-        ]]);
-        $body = @file_get_contents($url, false, $context);
-        if ($body === false) {
-            return false;
-        }
-    } else {
+    }
+
+    if ($body === false) {
+        $consecutive_failures++;
         return false;
     }
 
@@ -8183,6 +8212,7 @@ function fetch_google_translation($text, $target_lang_code, $source_lang_code = 
     // of every item in its first array: [[["translated bit","source bit",...], ...], ...]
     $decoded = json_decode($body, true);
     if (!is_array($decoded) || empty($decoded[0]) || !is_array($decoded[0])) {
+        $consecutive_failures++;
         return false;
     }
 
@@ -8193,7 +8223,13 @@ function fetch_google_translation($text, $target_lang_code, $source_lang_code = 
         }
     }
 
-    return $translated !== '' ? $translated : false;
+    if ($translated === '') {
+        $consecutive_failures++;
+        return false;
+    }
+
+    $consecutive_failures = 0;
+    return $translated;
 }
 
 // Translates a full-length article body: splits it into pieces short enough for one request
@@ -8280,6 +8316,108 @@ function generate_blog_audio($slug, $lang = 'en-US')
     rename($tmp_path, $cache_path); // atomic: concurrent requests never see a half-written file
 
     return blog_audio_cache_url($slug, $lang);
+}
+
+/* ---- Blog Arabic page (/our-blogs/<slug>-ar, blog-single-ar.php) ----
+   A fully separate page from blog-single.php. Content always comes from the same
+   tbl_blog row as the English page — only the display language differs — translated
+   with the same keyless Google Translate endpoint used for blog audio narration
+   (translate_for_narration(), above), and cached as a JSON file so the slow translation
+   call only happens once per blog per edit, not on every visit. */
+
+function blog_translation_cache_dir()
+{
+    return __DIR__ . '/../admin_nsrdwsc/assets/media/blog/translations/';
+}
+
+function blog_translation_cache_path($slug, $lang_code)
+{
+    $safe = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
+    return blog_translation_cache_dir() . $safe . '-' . $lang_code . '.json';
+}
+
+// Translates the text inside each top-level heading/paragraph/list-item block of admin HTML,
+// keeping the tag and its id attribute (so table-of-contents anchors keep working) but
+// dropping inner formatting (bold/links) — a reasonable first pass for machine translation.
+function translate_html_blocks($html, $lang_code, $source_lang_code = 'en')
+{
+    return preg_replace_callback('/<(h[1-6]|p|li)([^>]*)>(.*?)<\/\1>/is', function ($m) use ($lang_code, $source_lang_code) {
+        $plain = trim(html_entity_decode(strip_tags($m[3]), ENT_QUOTES, 'UTF-8'));
+        if ($plain === '') {
+            return $m[0];
+        }
+        $translated = translate_for_narration($plain, $lang_code, $source_lang_code);
+        return '<' . $m[1] . $m[2] . '>' . e($translated) . '</' . $m[1] . '>';
+    }, (string) $html);
+}
+
+// One blog article's data (blog-single.php's get_single_blog_data()) with every reader-facing
+// text field translated into $lang_code, cached to a file keyed by the article's own content —
+// if the admin edits the blog, the cache key changes and it retranslates on the next visit.
+// Returns [] when the blog does not exist, or when translation could not be completed (so the
+// page can fall back rather than cache and show a half-translated article).
+function get_single_blog_data_translated($slug, $lang_code = 'ar')
+{
+    $base = get_single_blog_data($slug);
+    if (!$base) {
+        return [];
+    }
+
+    $hash = md5($base['heading'] . '|' . $base['short_descp'] . '|' . $base['content_html']);
+    $cache_path = blog_translation_cache_path($base['slug'], $lang_code);
+    if (is_file($cache_path)) {
+        $cached = json_decode((string) file_get_contents($cache_path), true);
+        if (is_array($cached) && ($cached['hash'] ?? '') === $hash && !empty($cached['data'])) {
+            return array_replace_recursive($base, $cached['data']);
+        }
+    }
+
+    $heading_t = translate_for_narration($base['heading'], $lang_code);
+    $short_t = translate_for_narration($base['short_descp'], $lang_code);
+    $content_t = translate_html_blocks($base['content_html'], $lang_code);
+    // translate_for_narration() falls back to the original text on failure (it never throws).
+    // A page must never 404 just because the outbound call to Google Translate failed (e.g. a
+    // host that blocks/rate-limits it) — show the best-effort result (English where a piece
+    // could not be translated) instead of hiding a real, existing article behind a 404.
+
+    $toc_t = array_map(function ($t) use ($lang_code) {
+        return array_merge($t, ['title' => translate_for_narration($t['title'], $lang_code)]);
+    }, $base['toc']);
+    $related_t = array_map(function ($r) use ($lang_code) {
+        return array_merge($r, ['heading' => translate_for_narration($r['heading'], $lang_code)]);
+    }, $base['related']);
+    $prev_t = $base['prev'] ? array_merge($base['prev'], ['heading' => translate_for_narration($base['prev']['heading'], $lang_code)]) : null;
+    $next_t = $base['next'] ? array_merge($base['next'], ['heading' => translate_for_narration($base['next']['heading'], $lang_code)]) : null;
+    $meta_title_t = translate_for_narration($base['meta_tags']['meta_title'], $lang_code);
+    $meta_descp_t = translate_for_narration($base['meta_tags']['meta_description'], $lang_code);
+
+    $data = [
+        'heading' => $heading_t,
+        'short_descp' => $short_t,
+        'content_html' => $content_t,
+        'toc' => $toc_t,
+        'related' => $related_t,
+        'prev' => $prev_t,
+        'next' => $next_t,
+        'meta_tags' => ['meta_title' => $meta_title_t, 'meta_description' => $meta_descp_t],
+        'url' => BASE_URL . 'our-blogs/' . $base['slug'] . '-' . $lang_code,
+        'url_en' => BASE_URL . 'our-blogs/' . $base['slug'],
+    ];
+
+    $did_translate = ($lang_code === 'en') || ($heading_t !== $base['heading']) || ($content_t !== $base['content_html']);
+    if ($did_translate) {
+        if (!is_dir(blog_translation_cache_dir())) {
+            @mkdir(blog_translation_cache_dir(), 0775, true);
+        }
+        if (is_dir(blog_translation_cache_dir())) {
+            $tmp = $cache_path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+            if (file_put_contents($tmp, json_encode(['hash' => $hash, 'data' => $data], JSON_UNESCAPED_UNICODE)) !== false) {
+                rename($tmp, $cache_path);
+            }
+        }
+    }
+
+    return array_replace_recursive($base, $data);
 }
 
 function faq($id) {

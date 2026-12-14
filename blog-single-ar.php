@@ -1,0 +1,187 @@
+<?php
+require_once('db/config.php');
+
+$slug = $_GET['detail'] ?? ($_GET['slug'] ?? ($_GET['id'] ?? ''));
+$data = get_single_blog_data_translated($slug, 'ar');
+
+if (empty($data)) {
+  http_response_code(404);
+  if (is_file(__DIR__ . '/404.php')) {
+    include __DIR__ . '/404.php';
+  } else {
+    echo '<h1>Blog Not Found</h1>';
+  }
+  exit;
+}
+
+$meta_tags = $data['meta_tags'];
+
+$page = [
+  'active' => 'blogs',
+  'lang' => 'ar',
+  'css' => ['assets/css/pages/blog-freehold-vs-leasehold.css'],
+  'hreflang' => [
+    ['lang' => 'ar', 'url' => $data['url']],
+    ['lang' => 'en', 'url' => $data['url_en']],
+  ],
+];
+
+$encoded_title = urlencode($data['heading']);
+$encoded_url = urlencode($data['url']);
+
+include('common/header.php');
+?>
+<div class="ar-prog" id="arProg" aria-hidden="true"><i></i></div>
+<div dir="rtl" lang="ar">
+    <!-- ===== ARTICLE: HERO (Arabic) ===== -->
+    <header class="ph-hero ar-hero">
+      <div
+        class="ph-bg"
+        style="
+          background-image: url('<?= htmlspecialchars($data['inner_img']) ?>');
+        "
+      ></div>
+      <div class="wrap">
+        <div class="crumbs" role="navigation" aria-label="Breadcrumb">
+          <a href="<?= page_link('index') ?>">الرئيسية</a><span>/</span><a href="<?= BASE_URL ?>our-blogs">المقالات</a><span>/</span>
+          <span aria-current="page"><?= htmlspecialchars(mb_strimwidth($data['heading'], 0, 45, '...')) ?></span>
+        </div>
+        <h1 class="serif"><?= htmlspecialchars($data['heading']) ?></h1>
+        <div class="ar-by">
+          <div class="ar-toolbar glass acc-edge">
+            <span class="bmeta ar-date">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                <rect x="3" y="5" width="18" height="16" rx="3"></rect>
+                <path d="M3 10h18M8 3v4M16 3v4"></path>
+              </svg><?= htmlspecialchars($data['date_formatted']) ?>
+            </span>
+            <span class="ar-divider" aria-hidden="true"></span>
+            <a class="ar-tool-btn" href="<?= htmlspecialchars($data['url_en']) ?>">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                <circle cx="12" cy="12" r="9"></circle>
+                <path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"></path>
+              </svg><span>Read in English</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ===== ARTICLE: BODY ===== -->
+    <section id="article" style="padding-top: 60px">
+      <div class="wrap ar-grid">
+        <aside class="ar-rail" aria-label="مشاركة">
+          <div class="ar-share glass">
+            <small>مشاركة</small>
+            <a class="sh" data-net="wa" href="https://wa.me/?text=<?= $encoded_title ?>%20<?= $encoded_url ?>" target="_blank" rel="noopener" aria-label="مشاركة على واتساب">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm4.5 12.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 01-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5c-.2 0-.4.1-.6.3-.2.2-.8.8-.8 2s.8 2.3.9 2.5c.1.2 1.6 2.5 4 3.5 1.5.6 2.1.7 2.8.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.4-.2z"></path></svg>
+            </a>
+            <a class="sh" data-net="x" href="https://twitter.com/intent/tweet?url=<?= $encoded_url ?>&text=<?= $encoded_title ?>" target="_blank" rel="noopener" aria-label="مشاركة على X">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.8 3h3.1l-6.8 7.8 8 10.2h-6.3l-4.9-6.4L5.3 21H2.2l7.3-8.3L1.8 3h6.4l4.4 5.8L17.8 3zm-1.1 16.2h1.7L7.4 4.7H5.6l11.1 14.5z"></path></svg>
+            </a>
+            <button class="sh" id="arCopy" type="button" aria-label="نسخ الرابط" data-url="<?= htmlspecialchars($data['url']) ?>">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 14a5 5 0 007 0l3-3a5 5 0 00-7-7l-1 1"></path><path d="M14 10a5 5 0 00-7 0l-3 3a5 5 0 007 7l1-1"></path></svg>
+            </button>
+          </div>
+        </aside>
+
+        <article class="ar-body" id="arBody">
+          <?php if (!empty($data['short_descp'])): ?>
+          <p class="ar-lead"><?= htmlspecialchars($data['short_descp']) ?></p>
+          <?php endif; ?>
+
+          <?= $data['content_html'] ?>
+
+          <div class="pn-row">
+            <?php if (!empty($data['prev'])): ?>
+            <a class="pn pn-l glass" href="<?= htmlspecialchars($data['prev']['url']) ?>-ar">
+              <small>← المقال السابق</small>
+              <b><?= htmlspecialchars($data['prev']['heading']) ?></b>
+            </a>
+            <?php else: ?>
+            <span></span>
+            <?php endif; ?>
+
+            <?php if (!empty($data['next'])): ?>
+            <a class="pn pn-r glass" href="<?= htmlspecialchars($data['next']['url']) ?>-ar" style="text-align: right">
+              <small>المقال التالي →</small>
+              <b><?= htmlspecialchars($data['next']['heading']) ?></b>
+            </a>
+            <?php else: ?>
+            <span></span>
+            <?php endif; ?>
+          </div>
+        </article>
+
+        <aside class="ar-side">
+          <?php if (!empty($data['toc'])): ?>
+          <nav class="ar-toc glass" aria-label="في هذا المقال">
+            <span class="eyebrow">في هذا المقال</span>
+            <ol id="arToc">
+              <?php foreach ($data['toc'] as $titem): ?>
+              <li><a href="#<?= htmlspecialchars($titem['id']) ?>"><?= htmlspecialchars($titem['title']) ?></a></li>
+              <?php endforeach; ?>
+            </ol>
+          </nav>
+          <?php endif; ?>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===== KEEP READING ===== -->
+    <?php if (!empty($data['related'])): ?>
+    <section style="padding-top: 30px">
+      <div class="wrap">
+        <div class="head-row reveal">
+          <div>
+            <span class="eyebrow">تابع القراءة</span>
+            <h2 class="serif">مقالات <em class="gold-text">أخرى.</em></h2>
+          </div>
+          <a class="btn btn-glass" href="<?= BASE_URL ?>our-blogs">كل المقالات ←</a>
+        </div>
+        <div class="bl-grid reveal">
+          <?php foreach ($data['related'] as $r): ?>
+          <a class="bc glass" href="<?= htmlspecialchars($r['url']) ?>-ar">
+            <span class="bc-img">
+              <img src="<?= htmlspecialchars($r['thumb_img']) ?>" alt="<?= htmlspecialchars($r['thumb_alt']) ?>" loading="lazy" />
+            </span>
+            <span class="bc-b">
+              <span class="bmeta">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <rect x="3" y="5" width="18" height="16" rx="3"></rect>
+                  <path d="M3 10h18M8 3v4M16 3v4"></path>
+                </svg><?= htmlspecialchars($r['date_formatted']) ?>
+              </span>
+              <h3><?= htmlspecialchars($r['heading']) ?></h3>
+              <span class="bc-f"><span class="bgo">قراءة المقال ←</span></span>
+            </span>
+          </a>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    </section>
+    <?php endif; ?>
+
+    <!-- ===== PRIVATE CONSULTATION CTA ===== -->
+    <section id="contact" style="padding-top: 20px">
+      <div class="wrap">
+        <div class="cta glass acc-edge reveal">
+          <div>
+            <span class="eyebrow">استشارة خاصة</span>
+            <h2 class="serif">مستشارك على <br /><em class="gold-text">مكالمة واحدة</em>.</h2>
+            <p class="lead">الخط المجاني 800 37373 · الخط المباشر +971 52 754 3243</p>
+          </div>
+          <form class="form" id="ctaForm" novalidate="">
+            <input class="form-control" name="name" placeholder="الاسم الكامل" autocomplete="name" required="" />
+            <input class="form-control" id="ctaPhone" name="phone" type="tel" placeholder="رقم الهاتف / واتساب" autocomplete="tel" required="" />
+            <input type="hidden" name="phone_full" id="ctaPhoneFull" />
+            <div class="err" id="ctaPhoneErr" role="alert">يرجى إدخال رقم هاتف صحيح.</div>
+            <input class="form-control" name="message" placeholder="ما الذي تبحث عنه؟" />
+            <button class="btn btn-gold" style="justify-content: center; margin-top: 6px">اطلب مكالمة ←</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+</div>
+<?php include('common/footer.php'); ?>

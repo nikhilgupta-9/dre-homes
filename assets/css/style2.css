@@ -18549,3 +18549,7 @@ dialog.glass {
     width: 100%;
   }
 }
+[dir="rtl"] .ar-body .ar-lead::first-letter {
+  float: right;
+  padding: 8px 0 0 12px;
+}

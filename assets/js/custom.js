@@ -836,7 +836,8 @@
         var fd = new FormData();
         fd.append("slug", slug);
         fd.append("lang", lang);
-        fetch(base_url + "ajax/blog-audio.php", { method: "POST", body: fd })
+        var endpoint = listenBtn.dataset.audioEndpoint || "ajax/blog-audio.php";
+        fetch(base_url + endpoint, { method: "POST", body: fd })
           .then(function (r) {
             return r.json();
           })

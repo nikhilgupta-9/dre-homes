@@ -52,7 +52,7 @@ include('common/header.php');
               </svg><?= htmlspecialchars($data['date_formatted']) ?>
             </span>
             <span class="ar-divider" aria-hidden="true"></span>
-            <a class="ar-tool-btn" href="<?= htmlspecialchars($data['url']) ?>-ar">
+            <a class="ar-tool-btn" href="<?= htmlspecialchars(BASE_URL . 'our-blogs/ar/' . $data['slug']) ?>">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
                 <circle cx="12" cy="12" r="9"></circle>
                 <path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"></path>

@@ -8100,57 +8100,200 @@ function chunk_text_for_tts($text, $max = 180)
     return $out;
 }
 
-// Fetches one chunk's narration as MP3 bytes from Google Translate's TTS endpoint, or false on
-// any failure (network error, non-200 response, empty/too-small body) — never throws, so the
-// caller can fall back.
+// Like chunk_text_for_tts(), but greedily packs whole sentences together up to $max characters
+// per chunk instead of emitting one chunk per sentence. chunk_text_for_tts()'s $max only ever
+// splits a single sentence that is itself longer than $max — it does not combine short sentences
+// — so raising its $max alone does not reduce the number of chunks for ordinary prose. Used for
+// Edge-TTS narration, where each chunk is one paced, rate-limited network request (see
+// fetch_tts_chunks_mp3_parallel()), so fewer/larger chunks matter; Edge-TTS accepts a full
+// paragraph per request, unlike the old Google Translate TTS endpoint this was built around.
+function pack_sentences_for_tts($text, $max = 3000)
+{
+    $sentences = chunk_text_for_tts($text, $max);
+    $out = [];
+    $current = '';
+    foreach ($sentences as $s) {
+        if ($current !== '' && mb_strlen($current) + 1 + mb_strlen($s) > $max) {
+            $out[] = $current;
+            $current = $s;
+        } else {
+            $current = $current === '' ? $s : $current . ' ' . $s;
+        }
+    }
+    if ($current !== '') {
+        $out[] = $current;
+    }
+    return $out;
+}
+
+// Microsoft Edge's free, keyless on-device-quality neural voices (via afaya/edge-tts), one per
+// language — picked and confirmed by ear (Admin, Dec 2026): Arabic uses the UAE accent, slowed
+// 15%, since DRE Homes' own audience found the default-speed Saudi-accented voice hard to follow.
+function blog_tts_voice($lang_code)
+{
+    $voices = [
+        'en' => ['en-US-GuyNeural', '+0%'],
+        'ar' => ['ar-AE-HamdanNeural', '-15%'],
+        'hi' => ['hi-IN-MadhurNeural', '+0%'],
+        'ur' => ['ur-PK-AsadNeural', '+0%'],
+        'fr' => ['fr-FR-HenriNeural', '+0%'],
+        'es' => ['es-ES-AlvaroNeural', '+0%'],
+        'ru' => ['ru-RU-DmitryNeural', '+0%'],
+    ];
+    return $voices[$lang_code] ?? $voices['en'];
+}
+
+// Fetches one chunk's narration as MP3 bytes via Microsoft Edge's neural TTS, or false on any
+// failure (network error, unsupported voice, empty body) — never throws, so the caller can fall
+// back. Edge-TTS's own protocol is a synchronous per-request WebSocket call, so this cannot be
+// parallelised like the old curl_multi Google Translate approach; the chunks are instead fetched
+// one at a time inside fetch_tts_chunks_mp3_parallel()'s loop, each paced apart so Microsoft's own
+// endpoint (which answers with HTTP 429 to requests fired back-to-back) does not refuse them.
 function fetch_tts_chunk_mp3($text, $lang_code)
 {
-    $url = 'https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=' . rawurlencode($lang_code)
-        . '&q=' . rawurlencode($text);
+    $results = fetch_tts_chunks_mp3_parallel([$text], $lang_code);
+    return $results[0];
+}
 
-    if (function_exists('curl_init')) {
-        $ch = curl_init($url);
-        curl_setopt_array($ch, [
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => 15,
-            CURLOPT_FOLLOWLOCATION => true,
-            CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-        ]);
-        $body = curl_exec($ch);
-        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
-        if ($body === false || $code !== 200 || strlen($body) < 500) {
-            return false;
-        }
-        return $body;
+// Fetches every chunk's narration MP3, one request at a time (Edge-TTS has no batch/parallel
+// mode), pausing ~3s between requests — confirmed by testing (Dec 2026) that anything faster
+// gets refused with HTTP 429. Each chunk is retried once after a longer pause on a 429. Returns
+// an array in the same order as $texts, each entry either the MP3 bytes or false for that chunk.
+function fetch_tts_chunks_mp3_parallel($texts, $lang_code)
+{
+    $results = array_fill(0, count($texts), false);
+    if (empty($texts)) {
+        return $results;
     }
 
-    if (ini_get('allow_url_fopen')) {
-        $context = stream_context_create(['http' => [
-            'timeout' => 15,
-            'header' => "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n",
-        ]]);
-        $body = @file_get_contents($url, false, $context);
-        if ($body === false || strlen($body) < 500) {
-            return false;
+    require_once __DIR__ . '/../vendor/autoload.php';
+    [$voice, $rate] = blog_tts_voice($lang_code);
+
+    foreach ($texts as $i => $text) {
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            try {
+                $tts = new \Afaya\EdgeTTS\Service\EdgeTTS();
+                $tts->synthesize($text, $voice, [
+                    'rate' => $rate,
+                    'outputFormat' => \Afaya\EdgeTTS\Config\Constants::OUTPUT_FORMAT['AUDIO_24KHZ_96KBITRATE_MONO_MP3'],
+                ]);
+                $info = $tts->getAudioInfo();
+                if (($info['size'] ?? 0) >= 500) {
+                    $results[$i] = $tts->toRaw();
+                    break;
+                }
+            } catch (\Throwable $e) {
+                error_log('Edge-TTS request failed (' . $voice . ', attempt ' . ($attempt + 1) . '): ' . $e->getMessage());
+            }
+            sleep($attempt === 0 ? 5 : 1); // back off longer after a likely 429 before giving up
         }
-        return $body;
+        if ($i < count($texts) - 1) {
+            sleep(3); // pace every request apart, not just the ones that failed
+        }
     }
 
+    return $results;
+}
+
+// Translates one short piece of text with LibreTranslate (github.com/LibreTranslate/LibreTranslate),
+// an open-source translation engine. Tried first of all: it has nothing to do with Google or
+// MyMemory, so a shared-hosting IP that both of those already rate-limit/exhaust (confirmed on
+// this project — MyMemory's daily free quota exhausted, Google returning HTTP 429) is usually
+// still fresh with it. Several community-run public instances are tried in turn since any one
+// of them can be down or itself rate-limited. Returns false on any failure, so the caller falls
+// back to fetch_mymemory_translation(), then fetch_google_translation(), then the original text.
+function fetch_libretranslate_translation($text, $target_lang_code, $source_lang_code = 'en')
+{
+    static $consecutive_failures = 0;
+    if ($consecutive_failures >= 2) {
+        return false;
+    }
+
+    $text = trim((string) $text);
+    if ($text === '') {
+        return '';
+    }
+
+    // Free, keyless, community-run LibreTranslate instances. Order matters: the first to answer
+    // successfully wins for this request, but every one that errors counts toward the shared
+    // failure counter above so a fully-down set of mirrors doesn't retry endlessly on this page.
+    $instances = [
+        'https://translate.fedilab.app/translate',
+        'https://translate.argosopentech.com/translate',
+        'https://libretranslate.de/translate',
+    ];
+
+    $payload = json_encode([
+        'q' => $text,
+        'source' => $source_lang_code,
+        'target' => $target_lang_code,
+        'format' => 'text',
+    ]);
+
+    foreach ($instances as $url) {
+        $body = false;
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_CONNECTTIMEOUT => 6,
+                CURLOPT_TIMEOUT => 12,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_POST => true,
+                CURLOPT_POSTFIELDS => $payload,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
+                CURLOPT_USERAGENT => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            ]);
+            $result = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $err = curl_error($ch);
+            curl_close($ch);
+            if ($result !== false && $code === 200) {
+                $body = $result;
+            } else {
+                error_log('LibreTranslate request failed (' . $url . '): HTTP ' . $code . ' ' . $err);
+            }
+        } elseif (ini_get('allow_url_fopen')) {
+            $context = stream_context_create(['http' => [
+                'method' => 'POST',
+                'timeout' => 12,
+                'header' => "Content-Type: application/json\r\nAccept: application/json\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n",
+                'content' => $payload,
+                'ignore_errors' => true,
+            ]]);
+            $result = @file_get_contents($url, false, $context);
+            if ($result !== false) {
+                $body = $result;
+            } else {
+                error_log('LibreTranslate request failed (' . $url . '): file_get_contents error');
+            }
+        } else {
+            return false;
+        }
+
+        if ($body === false) {
+            continue; // try the next instance
+        }
+
+        $decoded = json_decode($body, true);
+        $translated = trim((string) ($decoded['translatedText'] ?? ''));
+        if ($translated !== '') {
+            $consecutive_failures = 0;
+            return $translated;
+        }
+    }
+
+    $consecutive_failures++;
     return false;
 }
 
-// Translates one short piece of text with Google Translate's free, keyless web endpoint (the
-// same one translate.google.com itself uses) — needed because the TTS endpoint above only
-// changes the *voice accent* for its `tl` language, it never translates the words. Without
-// this, picking Arabic or Hindi in the Listen language picker read the English article out
-// loud with an Arabic/Hindi-sounding voice instead of actually speaking Arabic/Hindi.
-//
-// Tried first, before fetch_google_translation(): on shared hosting the server's IP is shared
-// with many other sites, and Google's free translate_a/single endpoint rate-limits that shared
-// IP heavily (HTTP 429), so it fails consistently from such hosts. MyMemory's free, keyless API
-// (api.mymemory.translated.net) tolerates shared-hosting IPs much better. Returns false on any
-// failure, so the caller falls back to fetch_google_translation() and then to the original text.
+// Translates one short piece of text with MyMemory's free, keyless API
+// (api.mymemory.translated.net). Tried after LibreTranslate, before Google: it tolerates
+// shared-hosting IPs better than Google's endpoint, but its free daily quota is shared across
+// every site using it from the same IP and can run out (confirmed on this project — see the
+// error log for "MYMEMORY WARNING"). Returns false on any failure, so the caller falls back to
+// fetch_google_translation() and then to the original text.
 function fetch_mymemory_translation($text, $target_lang_code, $source_lang_code = 'en')
 {
     static $consecutive_failures = 0;
@@ -8318,16 +8461,19 @@ function translate_for_narration($text, $target_lang_code, $source_lang_code = '
     }
 
     // MyMemory's free tier limits each request to ~500 bytes, well under Google's own limit,
-    // so chunks are kept small enough for either translator to accept.
+    // so chunks are kept small enough for every translator tried below to accept.
     $pieces = chunk_text_for_tts($text, 450);
     $translated = [];
     foreach ($pieces as $piece) {
-        $result = fetch_mymemory_translation($piece, $target_lang_code, $source_lang_code);
+        $result = fetch_libretranslate_translation($piece, $target_lang_code, $source_lang_code);
+        if ($result === false) {
+            $result = fetch_mymemory_translation($piece, $target_lang_code, $source_lang_code);
+        }
         if ($result === false) {
             $result = fetch_google_translation($piece, $target_lang_code, $source_lang_code);
         }
         if ($result === false) {
-            return $text; // one piece failed on both translators — speak the original rather than a mixed result
+            return $text; // one piece failed on every translator — speak the original rather than a mixed result
         }
         $translated[] = $result;
     }
@@ -8335,9 +8481,30 @@ function translate_for_narration($text, $target_lang_code, $source_lang_code = '
     return implode(' ', $translated);
 }
 
-// Builds (or reuses) the cached narration MP3 for a blog article in one language. Returns the
-// public URL on success, or null if the article has no text or the TTS endpoint could not be
-// reached (any already-fetched chunks for this attempt are discarded, not partially cached).
+// Fixed, never-changing disclaimer string spoken at the start of every narration — pre-translated
+// by hand for the Listen language dropdown's options so it never needs a live translation API
+// call (which can fail on a rate-limited host and silently leave it in English). Falls back to
+// a live call only for a language not in this list.
+function blog_narration_disclaimer_translation($lang_code)
+{
+    $disclaimer = 'This voice is generated by AI for DRE Homes users.';
+    $known = [
+        'ar' => 'يتم إنشاء هذا الصوت بواسطة الذكاء الاصطناعي لمستخدمي DRE Homes.',
+        'hi' => 'यह आवाज़ DRE Homes उपयोगकर्ताओं के लिए AI द्वारा बनाई गई है।',
+        'ur' => 'یہ آواز DRE Homes صارفین کے لیے AI کے ذریعے تیار کی گئی ہے۔',
+        'fr' => 'Cette voix est générée par IA pour les utilisateurs de DRE Homes.',
+        'es' => 'Esta voz es generada por IA para los usuarios de DRE Homes.',
+        'ru' => 'Этот голос создан искусственным интеллектом для пользователей DRE Homes.',
+        'zh' => '此语音由人工智能为 DRE Homes 用户生成。',
+    ];
+
+    return $known[$lang_code] ?? translate_for_narration($disclaimer, $lang_code);
+}
+
+// Builds (or reuses) the cached narration MP3 for a blog article in one language, using
+// Microsoft Edge's free neural voices (see blog_tts_voice()). Returns the public URL on
+// success, or null if the article has no text or the TTS endpoint could not be reached (any
+// already-fetched chunks for this attempt are discarded, not partially cached).
 function generate_blog_audio($slug, $lang = 'en-US')
 {
     $cache_path = blog_audio_cache_path($slug, $lang);
@@ -8368,22 +8535,42 @@ function generate_blog_audio($slug, $lang = 'en-US')
     // it never translates, so without this the "Arabic"/"Hindi" options just read the English
     // text aloud with a different accent instead of really speaking Arabic/Hindi.
     if ($lang_code !== 'en') {
-        $title = translate_for_narration($title, $lang_code);
-        $body = translate_for_narration($body, $lang_code);
-        $disclaimer = translate_for_narration($disclaimer, $lang_code);
+        // Reuse the already-translated article text from the blog-translation cache (the same
+        // file blog-single-ar.php reads) instead of calling the translation APIs again here.
+        // Production's own IP is rate-limited by those APIs (confirmed), so a fresh call from
+        // here can silently fail and fall back to the original English text — which still gets
+        // spoken with a "$lang_code" accent, sounding like English read in an Arabic accent
+        // instead of real Arabic. The cache was filled from an IP that isn't rate-limited, so
+        // reading it here needs no network call at all for languages that have been warmed.
+        $cached_path = blog_translation_cache_path($slug, $lang_code);
+        $cached = is_file($cached_path) ? json_decode((string) file_get_contents($cached_path), true) : null;
+        if (is_array($cached) && !empty($cached['data']['heading']) && !empty($cached['data']['content_html'])) {
+            $title = trim(html_entity_decode(strip_tags((string) $cached['data']['heading']), ENT_QUOTES, 'UTF-8'));
+            $body = trim(html_entity_decode(strip_tags((string) $cached['data']['content_html']), ENT_QUOTES, 'UTF-8'));
+            $body = preg_replace('/\s+/', ' ', $body);
+        } else {
+            $title = translate_for_narration($title, $lang_code);
+            $body = translate_for_narration($body, $lang_code);
+        }
+        $disclaimer = blog_narration_disclaimer_translation($lang_code);
     }
 
     $intro = $title !== '' ? $title . '. ' . $disclaimer : $disclaimer;
-    $chunks = array_merge(chunk_text_for_tts($intro), chunk_text_for_tts($body));
+    // Edge-TTS (unlike Google Translate's old TTS endpoint) accepts a full paragraph in one
+    // request, so chunks only need to stay under Microsoft's own request-size limit, not the
+    // ~200-character limit the old Google endpoint silently truncated at. Keeping chunks large
+    // means far fewer requests per article — important now that each request is paced 3s apart
+    // to avoid Edge-TTS's own rate limit (see fetch_tts_chunks_mp3_parallel()).
+    $chunks = array_merge(pack_sentences_for_tts($intro), pack_sentences_for_tts($body));
 
-    $audio = '';
-    foreach ($chunks as $chunk) {
-        $mp3 = fetch_tts_chunk_mp3($chunk, $lang_code);
-        if ($mp3 === false) {
-            return null; // bail out rather than cache a half-read article
-        }
-        $audio .= $mp3;
+    // Despite the name (kept from the old Google Translate implementation, which really did run
+    // these in parallel over curl_multi), fetch_tts_chunks_mp3_parallel() now fetches Edge-TTS
+    // chunks one at a time, paced apart — seconds, not minutes, since there are far fewer of them.
+    $mp3_chunks = fetch_tts_chunks_mp3_parallel($chunks, $lang_code);
+    if (in_array(false, $mp3_chunks, true)) {
+        return null; // at least one chunk failed — bail out rather than cache a half-read article
     }
+    $audio = implode('', $mp3_chunks);
 
     if (!is_dir(blog_audio_cache_dir()) && !mkdir(blog_audio_cache_dir(), 0775, true) && !is_dir(blog_audio_cache_dir())) {
         return null; // can't create the cache folder (permissions) — nothing to serve
@@ -8489,6 +8676,210 @@ function get_single_blog_data_translated($slug, $lang_code = 'ar')
             @mkdir(blog_translation_cache_dir(), 0775, true);
         }
         if (is_dir(blog_translation_cache_dir())) {
+            $tmp = $cache_path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+            if (file_put_contents($tmp, json_encode(['hash' => $hash, 'data' => $data], JSON_UNESCAPED_UNICODE)) !== false) {
+                rename($tmp, $cache_path);
+            }
+        }
+    }
+
+    return array_replace_recursive($base, $data);
+}
+
+/* ---- Off-plan property Listen narration (single-property.php / single-property-ar.php) ----
+   Same Edge-TTS engine and cache pattern as the blog's generate_blog_audio(), above — just
+   reading the project's name + overview instead of a blog article's body. */
+
+function property_audio_cache_dir()
+{
+    return __DIR__ . '/../admin_nsrdwsc/assets/media/property/audio/';
+}
+
+function property_audio_cache_path($slug, $lang)
+{
+    $safe = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
+    return property_audio_cache_dir() . $safe . '-' . blog_audio_lang_code($lang) . '.mp3';
+}
+
+function property_audio_cache_url($slug, $lang)
+{
+    $safe = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
+    return BASE_URL_IMG . 'property/audio/' . $safe . '-' . blog_audio_lang_code($lang) . '.mp3';
+}
+
+// Builds (or reuses) the cached narration MP3 for an off-plan project in one language. Returns
+// the public URL on success, or null if the project has no text or the TTS endpoint could not
+// be reached (see generate_blog_audio(), which this mirrors).
+function generate_property_audio($slug, $lang = 'en-US')
+{
+    $cache_path = property_audio_cache_path($slug, $lang);
+    if (is_file($cache_path) && filesize($cache_path) > 0) {
+        return property_audio_cache_url($slug, $lang);
+    }
+
+    $lang_code = blog_audio_lang_code($lang);
+    $disclaimer = 'This voice is generated by AI for DRE Homes users.';
+
+    if ($lang_code !== 'en') {
+        // Reuse the already-translated project text from the property-translation cache (the
+        // same file single-property-ar.php reads) instead of calling the translation API again.
+        $cached_path = property_translation_cache_path($slug, $lang_code);
+        $cached = is_file($cached_path) ? json_decode((string) file_get_contents($cached_path), true) : null;
+        if (is_array($cached) && !empty($cached['data']['name'])) {
+            $title = $cached['data']['name'];
+            $body_html = $cached['data']['overview_first_html'] ?? '';
+            $body_html .= ' ' . ($cached['data']['overview_rest_html'] ?? '');
+        } else {
+            $base = get_offplan_project($slug);
+            if (!$base) {
+                return null;
+            }
+            $title = translate_for_narration($base['name'], $lang_code);
+            $body_html = translate_html_blocks($base['overview_html'], $lang_code);
+        }
+        $disclaimer = blog_narration_disclaimer_translation($lang_code);
+    } else {
+        $base = get_offplan_project($slug);
+        if (!$base) {
+            return null;
+        }
+        $title = $base['name'];
+        $body_html = $base['overview_html'];
+    }
+
+    $body = trim(html_entity_decode(strip_tags((string) $body_html), ENT_QUOTES, 'UTF-8'));
+    $body = preg_replace('/\s+/', ' ', $body);
+    $title = trim(html_entity_decode(strip_tags((string) $title), ENT_QUOTES, 'UTF-8'));
+    if ($body === '' && $title === '') {
+        return null;
+    }
+
+    $intro = $title !== '' ? $title . '. ' . $disclaimer : $disclaimer;
+    $chunks = array_merge(pack_sentences_for_tts($intro), pack_sentences_for_tts($body));
+
+    $mp3_chunks = fetch_tts_chunks_mp3_parallel($chunks, $lang_code);
+    if (in_array(false, $mp3_chunks, true)) {
+        return null;
+    }
+    $audio = implode('', $mp3_chunks);
+
+    if (!is_dir(property_audio_cache_dir()) && !mkdir(property_audio_cache_dir(), 0775, true) && !is_dir(property_audio_cache_dir())) {
+        return null;
+    }
+    $tmp_path = $cache_path . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (file_put_contents($tmp_path, $audio) === false) {
+        return null;
+    }
+    rename($tmp_path, $cache_path);
+
+    return property_audio_cache_url($slug, $lang);
+}
+
+/* ---- Off-plan property Arabic page (/property/ar/<slug>, single-property-ar.php) ----
+   Same tbl_proj row as the English page (get_offplan_project()) — only the display language
+   differs — translated with the same keyless engine used for the blog Arabic page
+   (translate_for_narration(), above) and cached to a JSON file so the slow translation call
+   only happens once per project per edit, not on every visit. */
+
+function property_translation_cache_dir()
+{
+    return __DIR__ . '/../admin_nsrdwsc/assets/media/property/translations/';
+}
+
+function property_translation_cache_path($slug, $lang_code)
+{
+    $safe = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
+    return property_translation_cache_dir() . $safe . '-' . $lang_code . '.json';
+}
+
+// get_offplan_project() with every reader-facing text field translated into $lang_code,
+// cached to a file keyed by the project's own content hash — if the admin edits the project,
+// the cache key changes and it retranslates on the next visit. Returns [] when the project
+// does not exist. Falls back to the English text for any field translation fails on
+// (translate_for_narration() never throws), so the page never 404s over a translate failure.
+function get_offplan_project_translated($slug, $lang_code = 'ar')
+{
+    $base = get_offplan_project($slug);
+    if (!$base) {
+        return [];
+    }
+
+    $hash = md5($base['name'] . '|' . $base['overview_html'] . '|' . $base['location'] . '|' . $base['type'] . '|' . $base['payment_plan'] . '|' . $base['handover']);
+    $cache_path = property_translation_cache_path($base['slug'], $lang_code);
+    if (is_file($cache_path)) {
+        $cached = json_decode((string) file_get_contents($cache_path), true);
+        if (is_array($cached) && ($cached['hash'] ?? '') === $hash && !empty($cached['data'])) {
+            return array_replace_recursive($base, $cached['data']);
+        }
+    }
+
+    $name_t = translate_for_narration($base['name'], $lang_code);
+    $sub_heading_t = translate_for_narration(plain_text($base['overview_title_html']), $lang_code);
+    $overview_first_t = translate_html_blocks($base['overview_first_html'], $lang_code);
+    $overview_rest_t = $base['overview_rest_html'] !== '' ? translate_html_blocks($base['overview_rest_html'], $lang_code) : '';
+    $location_t = translate_for_narration($base['location'], $lang_code);
+    $place_t = translate_for_narration($base['place'], $lang_code);
+    $type_t = translate_for_narration($base['type'], $lang_code);
+    $handover_t = translate_for_narration($base['handover'], $lang_code);
+    $payment_plan_t = translate_for_narration($base['payment_plan'], $lang_code);
+    $bedrooms_t = translate_for_narration($base['bedrooms'], $lang_code);
+    $bedrooms_list_t = translate_for_narration($base['bedrooms_list'], $lang_code);
+    $meta_title_t = translate_for_narration($base['meta']['meta_title'] ?? '', $lang_code);
+    $meta_descp_t = translate_for_narration($base['meta']['meta_description'] ?? '', $lang_code);
+
+    $amenities_t = array_map(function ($a) use ($lang_code) {
+        return array_merge($a, ['name' => translate_for_narration($a['name'], $lang_code)]);
+    }, $base['amenities']);
+    $amenities_text_t = array_map(function ($p) use ($lang_code) {
+        return translate_for_narration($p, $lang_code);
+    }, $base['amenities_text']);
+    $location_text_t = array_map(function ($p) use ($lang_code) {
+        return translate_for_narration($p, $lang_code);
+    }, $base['location_text']);
+    $masterplan_text_t = array_map(function ($p) use ($lang_code) {
+        return translate_for_narration($p, $lang_code);
+    }, $base['masterplan_text']);
+    $faqs_t = array_map(function ($fq) use ($lang_code) {
+        return ['q' => translate_for_narration($fq['q'], $lang_code), 'a' => translate_for_narration($fq['a'], $lang_code)];
+    }, $base['faqs']);
+    $similar_t = array_map(function ($s) use ($lang_code) {
+        return array_merge($s, [
+            'name' => translate_for_narration($s['name'], $lang_code),
+            'location' => translate_for_narration($s['location'], $lang_code),
+            'badge' => translate_for_narration($s['badge'], $lang_code),
+        ]);
+    }, $base['similar']);
+
+    $data = [
+        'name' => $name_t,
+        'title_html' => gold_last_word($name_t),
+        'overview_title_html' => gold_last_word($sub_heading_t),
+        'overview_first_html' => $overview_first_t,
+        'overview_rest_html' => $overview_rest_t,
+        'location' => $location_t,
+        'place' => $place_t,
+        'type' => $type_t,
+        'handover' => $handover_t,
+        'payment_plan' => $payment_plan_t,
+        'bedrooms' => $bedrooms_t,
+        'bedrooms_list' => $bedrooms_list_t,
+        'amenities' => $amenities_t,
+        'amenities_text' => $amenities_text_t,
+        'location_text' => $location_text_t,
+        'masterplan_text' => $masterplan_text_t,
+        'faqs' => $faqs_t,
+        'similar' => $similar_t,
+        'meta' => array_merge($base['meta'], ['meta_title' => $meta_title_t, 'meta_description' => $meta_descp_t]),
+        'url' => BASE_URL . 'property/ar/' . rawurlencode($base['slug']),
+        'url_en' => $base['url'],
+    ];
+
+    $did_translate = ($name_t !== $base['name']) || ($overview_first_t !== $base['overview_first_html']);
+    if ($did_translate) {
+        if (!is_dir(property_translation_cache_dir())) {
+            @mkdir(property_translation_cache_dir(), 0775, true);
+        }
+        if (is_dir(property_translation_cache_dir())) {
             $tmp = $cache_path . '.' . bin2hex(random_bytes(4)) . '.tmp';
             if (file_put_contents($tmp, json_encode(['hash' => $hash, 'data' => $data], JSON_UNESCAPED_UNICODE)) !== false) {
                 rename($tmp, $cache_path);

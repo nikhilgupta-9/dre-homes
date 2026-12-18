@@ -49,7 +49,6 @@ $page = [
   'css' => ['assets/css/pages/property-palace-residences-hillside.css?v=2'],
   'css_bundle' => 'assets/css/pages/single-property.bundle.min.css',
   'site_js' => 'assets/js/pages/single-property.min.js',
-  'custom_js' => false,
   'font_awesome' => false,
   'jquery' => false,
   'defer_css' => false,
@@ -62,6 +61,23 @@ $page = [
 
 include('common/header.php');
 ?>
+<style>
+/* .ar-tool-btn / .ar-toolbar / .ar-tool-select-wrap: ported from blog-freehold-vs-leasehold.css
+   (not loaded on this page) for the Arabic-page link + Listen button + language picker. */
+.ar-toolbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 18px;border-radius:999px;margin-top:10px}
+.ar-tool-btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--stroke);background:rgba(var(--tint-rgb),.07);color:var(--faint);border-radius:999px;padding:7px 15px;font-size:13px;font-weight:500;cursor:pointer;transition:color .22s ease,border-color .22s ease,background .22s ease,transform .18s ease,box-shadow .22s ease}
+.ar-tool-btn:hover,.ar-tool-btn:focus-visible{color:var(--text);background:linear-gradient(145deg,color-mix(in srgb,var(--acc) 28%,transparent),color-mix(in srgb,var(--acc) 10%,transparent));border-color:var(--stroke-acc);transform:translateY(-1px);box-shadow:0 8px 20px rgba(var(--bg-rgb),.25)}
+.ar-tool-btn svg{width:14px;height:14px;flex:none}
+.ar-tool-btn.is-loading{opacity:.85}
+.ar-tool-btn.is-loading svg{animation:ar-tool-pulse 1s ease-in-out infinite}
+@keyframes ar-tool-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.ar-divider{width:1px;height:20px;background:var(--stroke-acc);flex:none}
+.ar-tool-select-wrap{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--stroke);background:rgba(var(--tint-rgb),.07);color:var(--faint);border-radius:999px;padding:7px 12px 7px 14px;cursor:pointer;transition:border-color .22s ease,background .22s ease}
+.ar-tool-select-wrap:hover,.ar-tool-select-wrap:focus-within{border-color:var(--stroke-acc);background:rgba(var(--tint-rgb),.12)}
+.ar-tool-select-wrap svg{width:14px;height:14px;flex:none;color:var(--acc)}
+.ar-tool-select{border:none;background:transparent;color:var(--faint);font-size:13px;font-weight:500;cursor:pointer}
+.ar-tool-select:focus-visible{outline:none}
+</style>
 <!-- ===== PROPERTY DETAIL ===== -->
 <header class="pd-hero">
   <div class="wrap">
@@ -102,12 +118,45 @@ include('common/header.php');
         <?php } ?>
       </ul>
     </div>
+    <div class="ar-by">
+      <div class="ar-toolbar glass acc-edge">
+        <a class="ar-tool-btn" href="<?= BASE_URL ?>property/ar/<?= rawurlencode($property['slug']) ?>">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"></path>
+          </svg><span>العربية</span>
+        </a>
+        <span class="ar-divider" aria-hidden="true"></span>
+        <button type="button" class="ar-tool-btn" id="arListenBtn" aria-pressed="false"
+          data-slug="<?= e($property['slug']) ?>" data-audio-endpoint="ajax/property-audio.php">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M11 5 6 9H3v6h3l5 4V5z"></path>
+            <path d="M16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"></path>
+          </svg><span id="arListenLabel">Listen</span>
+        </button>
+        <label class="ar-tool-select-wrap" title="Listen language">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="12" cy="12" r="9"></circle>
+            <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path>
+          </svg>
+          <select class="ar-tool-select" id="arListenLang" aria-label="Listen language">
+            <option value="en-US">English</option>
+            <option value="ar-SA">العربية</option>
+            <option value="hi-IN">हिन्दी</option>
+            <option value="ur-PK">اردو</option>
+            <option value="fr-FR">Français</option>
+            <option value="es-ES">Español</option>
+            <option value="ru-RU">Русский</option>
+          </select>
+        </label>
+      </div>
+    </div>
   </div>
 </header>
 
 <section class="pd-body">
   <div class="wrap pd-grid">
-    <div class="pd-main">
+    <div class="pd-main" id="arBody">
       <?php
       $faq_items = !empty($property['faqs']) ? $property['faqs'] : array_values(array_filter([
         $property['location'] !== '' ? [

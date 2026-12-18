@@ -210,7 +210,7 @@ RewriteRule   ^company-news/(.*)?$   company-news-single.php?detail=$1  [L]
 
 RewriteRule   ^our-blogs?$   blogs.php  [NC]
 RewriteRule   ^our-blogs/?$   blogs.php  [NC]
-RewriteRule   ^our-blogs/(.+)-ar/?$   blog-single-ar.php?detail=$1  [L]
+RewriteRule   ^our-blogs/ar/(.+)/?$   blog-single-ar.php?detail=$1  [L]
 RewriteRule   ^our-blogs/(.*)?$   blog-single.php?detail=$1  [L]
 
 RewriteRule   ^blogs?$   blogs.php  [NC]
@@ -286,6 +286,7 @@ RewriteRule   ^clients-testimonials/?$   clients-testimonials.php  [NC]
 
 
 
+RewriteRule   ^property/ar/(.+)/?$   single-property-ar.php?detail=$1  [L]
 RewriteRule   ^property/(.*)?$    single-property.php?detail=$1  [L]
 
 

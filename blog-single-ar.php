@@ -62,7 +62,43 @@ include('common/header.php');
                 <path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"></path>
               </svg><span>Read in English</span>
             </a>
+            <span class="ar-divider" aria-hidden="true"></span>
+            <span class="bmeta ar-tools">
+              <button type="button" class="ar-tool-btn" id="arSummarizeBtn" data-slug="<?= htmlspecialchars($data['slug']) ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M4 6h16M4 12h10M4 18h7"></path>
+                </svg><span>تلخيص</span>
+              </button>
+              <button type="button" class="ar-tool-btn" id="arListenBtn" aria-pressed="false" data-slug="<?= htmlspecialchars($data['slug']) ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <path d="M11 5 6 9H3v6h3l5 4V5z"></path>
+                  <path d="M16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"></path>
+                </svg><span id="arListenLabel">استماع</span>
+              </button>
+              <label class="ar-tool-select-wrap" title="لغة الاستماع">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                  <circle cx="12" cy="12" r="9"></circle>
+                  <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"></path>
+                </svg>
+                <select class="ar-tool-select" id="arListenLang" aria-label="لغة الاستماع">
+                  <option value="ar-SA" selected>العربية</option>
+                  <option value="en-US">English</option>
+                  <option value="hi-IN">हिन्दी</option>
+                  <option value="ur-PK">اردو</option>
+                  <option value="fr-FR">Français</option>
+                  <option value="es-ES">Español</option>
+                  <option value="ru-RU">Русский</option>
+                  <option value="zh-CN">中文</option>
+                </select>
+              </label>
+            </span>
           </div>
+        </div>
+
+        <div class="ar-summary-box glass" id="arSummaryBox" hidden>
+          <button type="button" class="ar-summary-close" id="arSummaryClose" aria-label="إغلاق الملخص">&times;</button>
+          <h3>ملخص المقال</h3>
+          <div id="arSummaryContent"></div>
         </div>
       </div>
     </header>
@@ -94,7 +130,7 @@ include('common/header.php');
 
           <div class="pn-row">
             <?php if (!empty($data['prev'])): ?>
-            <a class="pn pn-l glass" href="<?= htmlspecialchars($data['prev']['url']) ?>-ar">
+            <a class="pn pn-l glass" href="<?= htmlspecialchars(BASE_URL . 'our-blogs/ar/' . $data['prev']['slug']) ?>">
               <small>← المقال السابق</small>
               <b><?= htmlspecialchars($data['prev']['heading']) ?></b>
             </a>
@@ -103,7 +139,7 @@ include('common/header.php');
             <?php endif; ?>
 
             <?php if (!empty($data['next'])): ?>
-            <a class="pn pn-r glass" href="<?= htmlspecialchars($data['next']['url']) ?>-ar" style="text-align: right">
+            <a class="pn pn-r glass" href="<?= htmlspecialchars(BASE_URL . 'our-blogs/ar/' . $data['next']['slug']) ?>" style="text-align: right">
               <small>المقال التالي →</small>
               <b><?= htmlspecialchars($data['next']['heading']) ?></b>
             </a>
@@ -141,7 +177,7 @@ include('common/header.php');
         </div>
         <div class="bl-grid reveal">
           <?php foreach ($data['related'] as $r): ?>
-          <a class="bc glass" href="<?= htmlspecialchars($r['url']) ?>-ar">
+          <a class="bc glass" href="<?= htmlspecialchars(BASE_URL . 'our-blogs/ar/' . $r['slug']) ?>">
             <span class="bc-img">
               <img src="<?= htmlspecialchars($r['thumb_img']) ?>" alt="<?= htmlspecialchars($r['thumb_alt']) ?>" loading="lazy" />
             </span>

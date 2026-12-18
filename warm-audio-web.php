@@ -9,8 +9,10 @@
 
 header('Content-Type: text/html; charset=utf-8');
 
-$secret = 'qwert12345';
-if (($_GET['key'] ?? '') !== $secret) {
+// Secret comes from .env (AUDIO_WARM_KEY) or the secrets file, never hardcoded here.
+require_once __DIR__ . '/config/load.php';
+$secret = secret('audio_warm_key');
+if (!$secret || ($_GET['key'] ?? '') !== $secret) {
     http_response_code(403);
     exit('Forbidden.');
 }

@@ -6,10 +6,11 @@
 // only ever does the work that is still missing, and picks up where the last run left off if a
 // shared-hosting request time limit cuts it off partway through.
 
-// Change this to your own secret before uploading, so nobody else can trigger it.
-$secret = 'dre-audio-2026';
+// Secret comes from .env (AUDIO_WARM_KEY) or the secrets file, never hardcoded here.
+require_once __DIR__ . '/config/load.php';
+$secret = secret('audio_warm_key');
 
-if (($_GET['key'] ?? '') !== $secret) {
+if (!$secret || ($_GET['key'] ?? '') !== $secret) {
     http_response_code(403);
     echo 'Forbidden. Add ?key=... with the correct secret to the URL.';
     exit;

@@ -42,6 +42,10 @@ return [
 	'gemini_api_key'    => '',
 	'voyage_api_key'    => '',
 
+	// Shared secret for run-audio-web.php / warm-audio-web.php (browser-triggerable TTS warmers).
+	// Set this to a long random string; anyone who knows it can trigger those scripts.
+	'audio_warm_key' => '',
+
 	// GenieMap (geniemap.net) partner API key, for the admin's "Import from GenieMap" page.
 	'geniemap_api_token' => '',
 

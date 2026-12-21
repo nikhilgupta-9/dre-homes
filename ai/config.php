@@ -66,6 +66,31 @@ return [
     // Chat transcripts are deleted after this many days (ai/cron/cleanup.php).
     'chat_retention_days' => 90,
 
+    // --- Video tour (ffmpeg downloadable MP4, zero API cost) ---
+    // Builds a ~25s cinematic property MP4 per off-plan project from its gallery photos
+    // (ai/VideoTourBuilder.php, used by ajax/property-video-tour.php for MP4 downloads).
+    // The instant-open Luxury Cinema Tour modal plays straight in the browser with zero wait.
+    'video_tour_total_seconds' => 25,
+    'video_tour_crossfade_seconds' => 1,
+    'video_tour_max_photos' => 10,     // 6-12 is typical; more than this makes each clip shorter
+    'video_tour_width' => 1920,
+    'video_tour_height' => 1080,
+    'video_tour_fps' => 30,
+    'video_tour_zoom_to' => 1.07,
+    'video_tour_crf' => 19,
+    'video_tour_preset' => 'fast',
+    'video_tour_storage_dir' => 'project/video-tour/',
+    // Optional single shared royalty-free ambient music loop (zero API cost).
+    // Drop an MP3 here and both the Cinema Tour modal and generated MP4s use it automatically.
+    'video_tour_ambient_audio' => 'assets/audio/tour-ambient.mp3',
+    // Recover a crashed/timed-out build stuck in 'processing' after this many seconds.
+    'video_tour_stale_seconds' => 300,
+    // Leave empty to auto-detect ffmpeg (PATH, /usr/bin, /usr/local/bin, /opt/homebrew/bin).
+    'ffmpeg_bin' => '',
+    // Daily build caps to protect server CPU on shared hosting.
+    'video_tour_max_builds_per_day' => 200,
+    'video_tour_max_builds_per_ip_per_day' => 10,
+
     // --- Chunking ---
     // Sizes are in characters; about four characters make one token.
     'chunk_max_chars' => 1600,

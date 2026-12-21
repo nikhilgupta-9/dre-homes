@@ -40,8 +40,55 @@ if (!$property) {
 
 // SEO: the project's own meta fields (Admin > Projects > SEO); the header falls back to the thumbnail as og:image
 $meta_tags = $property['meta'];
+// Cached downloadable MP4 state (ajax/property-video-tour.php builds/refreshes with local ffmpeg)
+$video_tour = get_property_video_tour((int) $property['meta']['prj_id']);
 $main_photo_src = $property['photos'][0]['src'] ?? '';
 $main_photo_dims = $main_photo_src !== '' ? dre_image_dimensions($main_photo_src, 1200, 800) : ['width' => 1200, 'height' => 800];
+
+// Build synchronized chapter highlights & instant narration script from shared helper (0ms startup!)
+$ct_raw_files = array_slice(get_property_gallery_filenames((int) $property['meta']['prj_id']), 0, 10);
+$ct_photos = [];
+foreach ($ct_raw_files as $idx => $fname) {
+  $ct_photos[] = [
+    'src' => BASE_URL_IMG . 'project/gallery/' . rawurlencode($fname),
+    'title' => $property['photos'][$idx]['title'] ?? $property['name'],
+  ];
+}
+if (empty($ct_photos)) {
+  $ct_photos = array_values(array_filter($property['photos'] ?? [], function ($p) {
+    return !empty(trim((string) ($p['src'] ?? '')));
+  }));
+  $ct_photos = array_slice($ct_photos, 0, 10);
+}
+$ct_script = build_cinema_tour_script($property, count($ct_photos));
+$ct_initial_vo = !empty($ct_script['lines']) ? get_cached_cinema_tour_voiceover($property['slug'], $ct_script['lines'], 'en-US') : null;
+
+$ct_scenes = [];
+foreach ($ct_photos as $i => $photo) {
+  $cap = $ct_script['captions'][$i] ?? null;
+  $ct_scenes[] = [
+    'src' => $photo['src'],
+    'eyebrow' => $cap ? $cap['eyebrow'] : ($property['location'] !== '' ? $property['location'] : 'Gallery'),
+    'title' => $cap ? $cap['title'] : ($photo['title'] !== '' ? $photo['title'] : $property['name']),
+    'sub' => $cap ? $cap['sub'] : ($property['developer'] !== '' ? 'By ' . $property['developer'] : ''),
+    'line' => $ct_script['lines'][$i] ?? '',
+  ];
+}
+$ct_ambient_rel = 'assets/audio/tour-ambient.mp3';
+$ct_ambient_url = is_file(__DIR__ . '/' . $ct_ambient_rel) ? asset_url($ct_ambient_rel) : '';
+$cinema_tour_payload = [
+  'slug' => $property['slug'],
+  'name' => $property['name'],
+  'endpoint' => 'ajax/property-video-tour.php',
+  'voiceEndpoint' => 'ajax/cinema-tour-voiceover.php',
+  'videoUrl' => ($video_tour && $video_tour['status'] === 'done') ? $video_tour['video_url'] : '',
+  'videoIsStale' => !empty($video_tour['is_stale']),
+  'ambientUrl' => $ct_ambient_url,
+  'initialVoice' => $ct_initial_vo,
+  'scenes' => $ct_scenes,
+];
+$cinema_css_ver = @filemtime(__DIR__ . '/assets/css/cinema-tour.css') ?: '1';
+$cinema_js_ver = @filemtime(__DIR__ . '/assets/js/cinema-tour.js') ?: '1';
 $page = [
   'active' => 'properties',
   'title' => $property['name'] . ' | DRE Homes',
@@ -61,6 +108,7 @@ $page = [
 
 include('common/header.php');
 ?>
+<link rel="stylesheet" href="<?= asset_url('assets/css/cinema-tour.css') ?>?v=<?= (int) $cinema_css_ver ?>" />
 <style>
 /* .ar-tool-btn / .ar-toolbar / .ar-tool-select-wrap: ported from blog-freehold-vs-leasehold.css
    (not loaded on this page) for the Arabic-page link + Listen button + language picker. */
@@ -89,7 +137,7 @@ include('common/header.php');
       <button type="button" class="pd-fav oc-fav" data-u="<?= e($property['slug']) ?>" aria-pressed="false"
         aria-label="Save <?= e($property['name']) ?> to your wishlist">♡</button>
       <button class="pg-main" data-g="0" aria-label="Open gallery">
-        <img src="<?= e($main_photo_src) ?>" alt="<?= e($property['photos'][0]['title']) ?>"
+        <img class="pd-hero-img" src="<?= e($main_photo_src) ?>" alt="<?= e($property['photos'][0]['title'] ?? $property['name']) ?>"
           width="<?= (int) $main_photo_dims['width'] ?>" height="<?= (int) $main_photo_dims['height'] ?>"
           fetchpriority="high" decoding="sync" loading="eager" />
       </button>
@@ -149,10 +197,161 @@ include('common/header.php');
             <option value="ru-RU">Русский</option>
           </select>
         </label>
+        <?php if (!empty($ct_scenes)) { ?>
+        <span class="ar-divider" aria-hidden="true"></span>
+        <button type="button" class="ar-tool-btn ct-trigger" id="cinemaTourBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="2.5" y="5" width="19" height="14" rx="2.5"></rect>
+            <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" stroke="none"></polygon>
+          </svg><span>Watch Film</span>
+        </button>
+        <?php } ?>
       </div>
     </div>
   </div>
 </header>
+
+<?php if (!empty($ct_scenes)) { ?>
+<dialog class="ct-modal" id="cinemaTourModal" aria-label="<?= e($property['name']) ?> property film">
+  <div class="ct-shell">
+    <div class="ct-topbar">
+      <div class="ct-brand-line">
+        <span class="ct-dot" aria-hidden="true"></span>
+        <span>Private Screening<?= $property['location'] !== '' ? ' · ' . e($property['location']) : '' ?></span>
+      </div>
+      <div class="ct-top-actions">
+        <label class="ct-lang-wrap" title="Tour narration language">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="13" height="13">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3"></path>
+          </svg>
+          <select id="ctVoiceLang" aria-label="Narration language">
+            <option value="en-US">English</option>
+            <option value="ar-SA">العربية</option>
+            <option value="hi-IN">हिन्दी</option>
+            <option value="ur-PK">اردو</option>
+            <option value="fr-FR">Français</option>
+            <option value="es-ES">Español</option>
+            <option value="ru-RU">Русский</option>
+          </select>
+        </label>
+        <?php if (count($ct_scenes) >= 2) { ?>
+        <button type="button" class="ct-dl-btn" id="ctDownloadBtn" title="Download Full HD MP4 film">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <path d="M12 3v12M7 10l5 5 5-5M4 21h16"></path>
+          </svg><span id="ctDownloadLabel">Download MP4</span>
+        </button>
+        <?php } ?>
+        <button type="button" class="ct-close" id="ctCloseBtn" aria-label="Close film">×</button>
+      </div>
+    </div>
+
+    <div class="ct-stage" id="ctStage">
+      <!-- Subtle Light Snowfall Overlay (crisp, transparent, zero blur) -->
+      <canvas class="ct-particles" id="ctParticles" aria-hidden="true"></canvas>
+
+      <div class="ct-media-box" id="ctMediaBox">
+        <img class="ct-layer" id="ctLayerA" alt="" decoding="async" />
+        <img class="ct-layer" id="ctLayerB" alt="" decoding="async" />
+        <div class="ct-vignette" aria-hidden="true"></div>
+        <div class="ct-letterbox ct-lb-top" aria-hidden="true"></div>
+        <div class="ct-letterbox ct-lb-bot" aria-hidden="true"></div>
+        <div class="ct-flash" id="ctFlash" aria-hidden="true"></div>
+
+        <div class="ct-hud-top">
+          <div class="ct-counter">
+            <b id="ctCounterIdx">01</b> / <span id="ctCounterTotal">01</span>
+            <span class="ct-counter-line" aria-hidden="true"></span>
+            <span id="ctCounterLabel">Gallery</span>
+          </div>
+          <img class="ct-watermark" src="<?= asset_url('assets/img/logo-white.png') ?>" alt="DRE Homes" />
+        </div>
+
+        <div class="ct-pause-flash" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor" width="24" height="24">
+            <polygon points="8 5 19 12 8 19 8 5"></polygon>
+          </svg>
+        </div>
+      </div>
+
+      <div class="ct-caption" id="ctCaption">
+        <span class="ct-cap-eyebrow" id="ctCapEyebrow"></span>
+        <h3 class="serif ct-cap-title" id="ctCapTitle"></h3>
+        <p class="ct-cap-sub" id="ctCapSub"></p>
+      </div>
+
+      <div class="ct-subtitle" id="ctSubtitle" aria-live="polite"></div>
+
+      <!-- Opening Title Curtain -->
+      <div class="ct-intro" id="ctIntro">
+        <?php if (!empty($property['logo'])) { ?>
+          <img class="ct-intro-logo" src="<?= e($property['logo']) ?>" alt="<?= e($property['developer'] ?: $property['name']) ?>" />
+        <?php } ?>
+        <span class="ct-intro-eyebrow">Private Screening<?= $property['location'] !== '' ? ' · ' . e($property['location']) : '' ?></span>
+        <div class="ct-intro-rule" aria-hidden="true"></div>
+        <h2 class="serif"><?= e($property['name']) ?></h2>
+        <p><?= e(implode(' · ', array_filter([$property['developer'] !== '' ? 'By ' . $property['developer'] : '', $property['type']]))) ?></p>
+      </div>
+
+      <!-- Signature Closing CTA Card -->
+      <div class="ct-outro" id="ctOutro">
+        <img class="ct-outro-logo" src="<?= asset_url('assets/img/logo-white.png') ?>" alt="DRE Homes" />
+        <span class="eyebrow">Curated &amp; Represented by DRE Homes</span>
+        <h3 class="serif"><?= e($property['name']) ?></h3>
+        <p>This residence is thoughtfully represented and guided by DRE Homes — from your first private viewing to handover and beyond.</p>
+        <div class="ct-outro-ctas">
+          <a class="btn btn-gold" href="<?= e($property['whatsapp']) ?>" target="_blank" rel="noopener">WhatsApp Specialist</a>
+          <button type="button" class="btn btn-glass" id="ctEnquireBtn">Book Private Viewing</button>
+        </div>
+        <button type="button" class="ct-replay-link" id="ctReplayBtn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="14" height="14">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <path d="M3 3v5h5"></path>
+          </svg>Replay Film
+        </button>
+      </div>
+
+      <div class="ct-toast" id="ctToast" role="status" aria-live="polite"></div>
+
+      <!-- Interactive Room Filmstrip Preview Drawer -->
+      <div class="ct-filmstrip" id="ctFilmstrip" role="list" aria-label="Tour scenes" hidden></div>
+
+      <!-- Minimalist Bottom Cinema Controls -->
+      <div class="ct-controls">
+        <div class="ct-chapters" id="ctChapters" role="group" aria-label="Film chapters"></div>
+        <div class="ct-bar-row">
+          <div class="ct-bar-group">
+            <button type="button" class="ct-ctrl" id="ctPrevBtn" aria-label="Previous scene">
+              <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19 20 9 12 19 4 19 20"></polygon><rect x="5" y="4" width="2" height="16"></rect></svg>
+            </button>
+            <button type="button" class="ct-ctrl" id="ctPlayBtn" aria-label="Pause film">
+              <svg id="ctPlayIcon" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+            </button>
+            <button type="button" class="ct-ctrl" id="ctNextBtn" aria-label="Next scene">
+              <svg viewBox="0 0 24 24" fill="currentColor"><polygon points="5 4 15 12 5 20 5 4"></polygon><rect x="17" y="4" width="2" height="16"></rect></svg>
+            </button>
+            <span class="ct-time" id="ctTime">0:00 / 0:00</span>
+          </div>
+          <div class="ct-bar-group">
+            <button type="button" class="ct-ctrl" id="ctStripBtn" aria-label="Toggle scene thumbnails" aria-pressed="false" title="Browse scenes">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="7" height="6" rx="1"></rect><rect x="14" y="5" width="7" height="6" rx="1"></rect><rect x="3" y="13" width="7" height="6" rx="1"></rect><rect x="14" y="13" width="7" height="6" rx="1"></rect></svg>
+            </button>
+            <button type="button" class="ct-ctrl ct-sound-btn" id="ctMuteBtn" aria-label="Mute sound and voiceover" aria-pressed="false">
+              <svg id="ctMuteIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M11 5 6 9H3v6h3l5 4V5z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a9.5 9.5 0 0 1 0 14"></path></svg>
+              <span class="ct-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+            </button>
+            <button type="button" class="ct-ctrl" id="ctFsBtn" aria-label="Toggle fullscreen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"></path></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
+<script type="application/json" id="cinemaTourData"><?= json_encode($cinema_tour_payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script src="<?= asset_url('assets/js/cinema-tour.js') ?>?v=<?= (int) $cinema_js_ver ?>" defer></script>
+<?php } ?>
 
 <section class="pd-body">
   <div class="wrap pd-grid">

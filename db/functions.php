@@ -8913,3 +8913,253 @@ function faq($id) {
 
     return $faqs;
 }
+
+/* ---- Property video tour (off-plan projects, tbl_proj_video_tour) ---- */
+
+// Gallery photo file names for one project, in display order (same filter as get_offplan_project's photos).
+function get_property_gallery_filenames($proj_id)
+{
+    $rows = db_all(
+        "SELECT gallery_img FROM tbl_proj_gallery WHERE proj_id = ? AND is_active = '1' ORDER BY proj_gallery_id ASC",
+        [(int) $proj_id]
+    );
+    $names = [];
+    foreach ($rows as $r) {
+        $name = trim((string) $r['gallery_img']);
+        if ($name !== '' && is_file(dirname(__DIR__) . '/admin_nsrdwsc/assets/media/project/gallery/' . $name)) {
+            $names[] = $name;
+        }
+    }
+    return $names;
+}
+
+// Current video-tour row for a project, with a ready-to-use URL, stale-lock check, and
+// gallery-change freshness flag ('is_stale'). Returns null when none exists yet.
+function get_property_video_tour($proj_id)
+{
+    $proj_id = (int) $proj_id;
+    $row = db_row('SELECT * FROM tbl_proj_video_tour WHERE proj_id = ?', [$proj_id]);
+    if (!$row) {
+        return null;
+    }
+    $config = require __DIR__ . '/../ai/config.php';
+    $stale_secs = max(60, (int) ($config['video_tour_stale_seconds'] ?? 300));
+    $row['video_url'] = '';
+    $row['is_stale'] = false;
+
+    if ($row['status'] === 'processing' && !empty($row['updated_at'])) {
+        $age = time() - (int) strtotime($row['updated_at']);
+        if ($age > $stale_secs) {
+            $row['status'] = 'failed';
+            $row['error_message'] = 'Previous build timed out. Please try again.';
+        }
+    }
+
+    if ($row['status'] === 'done' && $row['video_file']) {
+        $path = dirname(__DIR__) . '/admin_nsrdwsc/assets/media/project/video-tour/' . $row['video_file'];
+        if (is_file($path)) {
+            $row['video_url'] = BASE_URL_IMG . 'project/video-tour/' . rawurlencode($row['video_file']);
+            $max = max(2, (int) ($config['video_tour_max_photos'] ?? 10));
+            $current_sig = implode(',', array_slice(get_property_gallery_filenames($proj_id), 0, $max));
+            if ($current_sig !== '' && $current_sig !== (string) ($row['source_images'] ?? '')) {
+                $row['is_stale'] = true;
+            }
+        } else {
+            $row['status'] = 'failed';
+            $row['error_message'] = 'The video file is missing on the server.';
+        }
+    }
+    return $row;
+}
+
+// How many video-tour builds have started today, site-wide and from one IP.
+function property_video_tour_builds_today($ip = null)
+{
+    $total = (int) (db_row("SELECT COUNT(*) AS n FROM tbl_video_tour_build_log WHERE created_at >= CURDATE()")['n'] ?? 0);
+    $from_ip = 0;
+    if ($ip !== null) {
+        $from_ip = (int) (db_row(
+            "SELECT COUNT(*) AS n FROM tbl_video_tour_build_log WHERE ip_address = ? AND created_at >= CURDATE()",
+            [$ip]
+        )['n'] ?? 0);
+    }
+    return ['total' => $total, 'from_ip' => $from_ip];
+}
+
+function log_property_video_tour_build($proj_id, $ip)
+{
+    db_query('INSERT INTO tbl_video_tour_build_log (proj_id, ip_address) VALUES (?, ?)', [(int) $proj_id, (string) $ip]);
+}
+
+// Claims the "processing" slot for a project so two requests can't build the same tour at
+// once. Allows reclaiming a stale 'processing' slot or rebuilding when gallery photos changed.
+function claim_property_video_tour_slot($proj_id, $force_stale_rebuild = false)
+{
+    $proj_id = (int) $proj_id;
+    $config = require __DIR__ . '/../ai/config.php';
+    $stale_secs = max(60, (int) ($config['video_tour_stale_seconds'] ?? 300));
+    $existing = db_row('SELECT status, updated_at FROM tbl_proj_video_tour WHERE proj_id = ?', [$proj_id]);
+
+    if ($existing) {
+        if ($existing['status'] === 'done' && !$force_stale_rebuild) {
+            return false;
+        }
+        if ($existing['status'] === 'processing') {
+            $age = !empty($existing['updated_at']) ? (time() - (int) strtotime($existing['updated_at'])) : 0;
+            if ($age <= $stale_secs) {
+                return false;
+            }
+        }
+        db_query("UPDATE tbl_proj_video_tour SET status = 'processing', error_message = NULL, updated_at = NOW() WHERE proj_id = ?", [$proj_id]);
+    } else {
+        db_query(
+            "INSERT INTO tbl_proj_video_tour (proj_id, status) VALUES (?, 'processing')",
+            [$proj_id]
+        );
+    }
+    return true;
+}
+
+// Runs the ffmpeg build for a project that has already claimed its slot.
+// Removes any previously generated MP4 file once the new build succeeds.
+function run_property_video_tour_build($proj_id)
+{
+    $proj_id = (int) $proj_id;
+    require_once __DIR__ . '/../config/load.php';
+    require_once __DIR__ . '/../ai/VideoTourBuilder.php';
+    $config = require __DIR__ . '/../ai/config.php';
+    $prev = db_row('SELECT video_file FROM tbl_proj_video_tour WHERE proj_id = ?', [$proj_id]);
+    $old_file = (string) ($prev['video_file'] ?? '');
+
+    try {
+        $images = get_property_gallery_filenames($proj_id);
+        $builder = VideoTourBuilder::fromConfig($config);
+        $result = $builder->build($images);
+
+        db_query(
+            "UPDATE tbl_proj_video_tour SET status = 'done', video_file = ?, source_images = ?, error_message = NULL, updated_at = NOW() WHERE proj_id = ?",
+            [$result['video_file'], $result['source_images'], $proj_id]
+        );
+
+        if ($old_file !== '' && $old_file !== $result['video_file']) {
+            $old_path = dirname(__DIR__) . '/admin_nsrdwsc/assets/media/project/video-tour/' . $old_file;
+            if (is_file($old_path)) {
+                @unlink($old_path);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('Video tour build failed for project ' . $proj_id . ': ' . $e->getMessage());
+        db_query(
+            "UPDATE tbl_proj_video_tour SET status = 'failed', error_message = ?, updated_at = NOW() WHERE proj_id = ?",
+            [mb_substr($e->getMessage(), 0, 490), $proj_id]
+        );
+    }
+
+    return get_property_video_tour($proj_id);
+}
+
+/* ---- Luxury Live Cinema Tour: shared script builder & cached MP3 lookup ---- */
+
+// Single source of truth for documentary narration lines and chapter captions, shared by
+// single-property.php (instant 0ms HTML seed) and ajax/cinema-tour-voiceover.php (MP3 caching).
+function build_cinema_tour_script(array $property, $scene_count = null)
+{
+    $name = trim(strip_tags((string) ($property['name'] ?? '')));
+    $spoken_name = trim(preg_replace('/\s*\|\s*/', ', ', $name));
+    $dev = trim(strip_tags((string) ($property['developer'] ?? '')));
+    $loc = trim(strip_tags((string) ($property['location'] ?? '')));
+    $type = trim(strip_tags((string) ($property['type'] ?? '')));
+    $beds = trim(strip_tags((string) ($property['bedrooms'] ?? '')));
+    $price = !empty($property['price']) ? trim(strip_tags((string) ($property['price_label'] ?? ''))) : '';
+    $handover = trim(strip_tags((string) ($property['handover'] ?? '')));
+    $plan = trim(strip_tags((string) ($property['payment_plan'] ?? '')));
+    $amenities = !empty($property['amenities']) ? implode(', ', array_slice(array_column($property['amenities'], 'name'), 0, 4)) : '';
+
+    $has_dev_in_name = ($dev !== '' && stripos($spoken_name, $dev) !== false);
+    $has_loc_in_name = ($loc !== '' && stripos($spoken_name, $loc) !== false);
+    $intro_line = "Welcome to {$spoken_name}"
+        . (($dev !== '' && !$has_dev_in_name) ? ", presented by {$dev}" : '')
+        . (($loc !== '' && !$has_loc_in_name) ? ", in {$loc}." : '.');
+
+    $card_pool = array_values(array_filter([
+        $type !== '' ? ['eyebrow' => 'The Residence', 'title' => $type, 'sub' => $loc !== '' ? 'Signature living in ' . $loc : 'Curated contemporary architecture', 'line' => "{$intro_line} Discover refined {$type} crafted for contemporary living."] : null,
+        $beds !== '' ? ['eyebrow' => 'Spacious Layouts', 'title' => "{$beds} Bedrooms", 'sub' => 'Designed for light, privacy & refined indoor-outdoor flow', 'line' => "Featuring expansive {$beds} bedroom layouts, designed for natural light, privacy, and effortless indoor-outdoor flow."] : null,
+        $price !== '' ? ['eyebrow' => 'Investment Guide', 'title' => "From {$price}", 'sub' => $handover !== '' ? "Estimated handover {$handover}" : 'Direct developer launch pricing', 'line' => "Starting from {$price}" . ($handover !== '' ? ", with anticipated handover in {$handover}." : '.')] : ($handover !== '' ? ['eyebrow' => 'Completion', 'title' => "Handover {$handover}", 'sub' => 'Off-plan opportunity with strong appreciation potential', 'line' => "An exceptional off-plan opportunity with anticipated handover in {$handover}."] : null),
+        $plan !== '' ? ['eyebrow' => 'Flexible Terms', 'title' => $plan, 'sub' => 'Structured milestone schedule for global buyers', 'line' => "Flexible ownership is available with {$plan}, tailored for discerning global buyers."] : null,
+        $amenities !== '' ? ['eyebrow' => 'Curated Lifestyle', 'title' => 'Resort-Inspired Amenities', 'sub' => str_replace(', ', ' · ', $amenities), 'line' => "Step into a resort-inspired lifestyle featuring {$amenities}."] : null,
+        $dev !== '' ? ['eyebrow' => 'The Visionary', 'title' => "By {$dev}", 'sub' => $loc !== '' ? "{$loc}, UAE" : 'Presented exclusively by DRE Homes', 'line' => "Crafted by {$dev}, a name synonymous with timeless architectural excellence."] : null,
+    ]));
+
+    if ($scene_count === null) {
+        $scene_count = count($property['photos'] ?? []);
+    }
+    $scene_count = max(1, min(10, (int) $scene_count));
+
+    $lines = [];
+    $captions = [];
+    for ($i = 0; $i < $scene_count; $i++) {
+        if (isset($card_pool[$i])) {
+            $lines[] = $card_pool[$i]['line'];
+            $captions[] = [
+                'eyebrow' => $card_pool[$i]['eyebrow'],
+                'title' => $card_pool[$i]['title'],
+                'sub' => $card_pool[$i]['sub'],
+            ];
+        } else {
+            $lines[] = "Explore another striking perspective of {$name}" . ($loc !== '' ? " in {$loc}." : '.');
+            $captions[] = [
+                'eyebrow' => $loc !== '' ? $loc : 'Gallery',
+                'title' => $name,
+                'sub' => $dev !== '' ? "By {$dev}" : '',
+            ];
+        }
+    }
+
+    // Natural, relevant closing credit on the final scene — represented & guided by DRE Homes
+    $last_idx = count($lines) - 1;
+    $closing_credit = 'Thoughtfully represented and guided by DRE Homes, from your first private viewing to handover and beyond.';
+    $lines[$last_idx] = rtrim($lines[$last_idx], ". \t\n\r") . '. ' . $closing_credit;
+
+    return ['lines' => $lines, 'captions' => $captions];
+}
+
+function cinema_tour_voiceover_paths($slug, array $lines, $lang = 'en-US')
+{
+    $lang_code = blog_audio_lang_code($lang);
+    $safe_slug = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
+    $sig = substr(md5(implode('|', $lines) . '|' . $lang_code . '|v3'), 0, 10);
+    $cache_dir = __DIR__ . '/../admin_nsrdwsc/assets/media/property/tour-vo/';
+    $mp3_name = "{$safe_slug}-{$lang_code}-{$sig}.mp3";
+    return [
+        'lang_code' => $lang_code,
+        'is_rtl' => in_array($lang_code, ['ar', 'ur'], true),
+        'cache_dir' => $cache_dir,
+        'mp3_name' => $mp3_name,
+        'mp3_path' => $cache_dir . $mp3_name,
+        'mp3_url' => BASE_URL_IMG . 'property/tour-vo/' . rawurlencode($mp3_name),
+        'meta_path' => $cache_dir . "{$safe_slug}-{$lang_code}-{$sig}.json",
+    ];
+}
+
+// Fast disk-only lookup for an already-cached studio neural voiceover pack (or null).
+function get_cached_cinema_tour_voiceover($slug, array $lines, $lang = 'en-US')
+{
+    $p = cinema_tour_voiceover_paths($slug, $lines, $lang);
+    if (!is_file($p['meta_path']) || !is_file($p['mp3_path']) || filesize($p['mp3_path']) <= 500) {
+        return null;
+    }
+    $cached = json_decode((string) @file_get_contents($p['meta_path']), true);
+    if (!is_array($cached) || empty($cached['lines'])) {
+        return null;
+    }
+    return [
+        'status' => 'success',
+        'lang' => $lang,
+        'rtl' => $p['is_rtl'],
+        'audio_url' => $p['mp3_url'],
+        'duration' => $cached['duration'] ?? 0,
+        'segments' => $cached['segments'] ?? [],
+        'lines' => $cached['lines'],
+        'captions' => $cached['captions'] ?? [],
+    ];
+}

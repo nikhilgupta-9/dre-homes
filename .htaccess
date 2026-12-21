@@ -62,6 +62,7 @@ RewriteEngine on
 # Allow standard .well-known endpoints (ARD manifest, SSL challenge, security.txt)
 RewriteRule ^\.well-known/ - [L]
 AddType application/json .json
+AddType video/mp4 .mp4
 
 # Never serve internal files (config, database layer, AI internals, dumps, logs)
 RewriteRule (^|/)\.(git|env) - [F,L]

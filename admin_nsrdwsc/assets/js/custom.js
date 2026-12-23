@@ -206,6 +206,10 @@ submitHandler:function(form)
 			{
 				window.location=base_url+'dashboard.php';
 			}
+			else if(r.status=='2fa_required' && typeof window.dreShow2faStep==='function')
+			{
+				window.dreShow2faStep(r.msg);
+			}
 			else
 			{
 				$('.err_msg').addClass('alert alert-danger').text(r.msg);

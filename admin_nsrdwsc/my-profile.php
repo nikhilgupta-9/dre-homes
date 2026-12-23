@@ -90,6 +90,17 @@ if ($is_super_admin && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_
   header('Location: ' . BASE_URL . 'my-profile.php#fingerprint');
   exit;
 }
+// The user switches their own email-code sign-in on or off (a super admin can also force it from
+// Users > Edit user; same column, either side can change it).
+if ($me && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['toggle_two_factor'])
+  && is_string($_POST['csrf'] ?? null) && hash_equals($_SESSION['admin_csrf'], $_POST['csrf'])) {
+  $new_value = (int) $me['two_factor_enabled'] === 1 ? 0 : 1;
+  prof_rows($conn, "UPDATE tbl_login SET two_factor_enabled = ? WHERE login_id = ?", [$new_value, $my_id]);
+  (new Logger($conn))->log('UPDATE', 'tbl_login', $my_id, ['two_factor_enabled' => (string) (int) $me['two_factor_enabled']], ['two_factor_enabled' => (string) $new_value], 'Email-code sign-in ' . ($new_value ? 'switched on' : 'switched off') . ' by: ' . $me['username']);
+  header('Location: ' . BASE_URL . 'my-profile.php#security');
+  exit;
+}
+
 $allowed = $me && (int) $me['biometric_allowed'] === 1;
 $devices = $me ? prof_rows($conn, "SELECT passkey_id, device_name, created_at, last_used_at FROM tbl_login_passkeys WHERE login_id = ? ORDER BY created_at DESC", [$my_id]) : [];
 $user_roles = ['1' => 'Super admin', '2' => 'Sub admin'];
@@ -311,11 +322,21 @@ $user_roles = ['1' => 'Super admin', '2' => 'Sub admin'];
                     </div>
                   </form>
 
-                  <h3 style="margin-top:24px;">Two-factor authentication</h3>
+                  <h3 style="margin-top:24px;">Two-factor authentication (email code)</h3>
                   <p class="dre-form-note">
-                    <?= (int) $me['two_factor_enabled'] === 1 ? 'Switched on for your account.' : 'Switched off for your account.' ?>
-                    <?= $is_super_admin ? ' Change it under Users &rsaquo; Edit user.' : ' Ask a super admin to change it.' ?>
+                    <?php if ((int) $me['two_factor_enabled'] === 1): ?>
+                      <strong>Switched on.</strong> Each time you sign in, a 6-digit code is emailed to <?= prof_e($me['login_email']) ?> and you enter it to finish signing in.
+                    <?php else: ?>
+                      <strong>Switched off.</strong> Turn it on to require a code emailed to <?= prof_e($me['login_email']) ?> every time you sign in, on top of your password.
+                    <?php endif; ?>
                   </p>
+                  <form method="post" action="<?= BASE_URL ?>my-profile.php#security">
+                    <input type="hidden" name="csrf" value="<?= prof_e($_SESSION['admin_csrf']) ?>">
+                    <button type="submit" name="toggle_two_factor" value="1" class="dre-btn <?= (int) $me['two_factor_enabled'] === 1 ? '' : 'dre-btn-main' ?>">
+                      <i class="bi bi-toggle-<?= (int) $me['two_factor_enabled'] === 1 ? 'on' : 'off' ?>"></i>
+                      <?= (int) $me['two_factor_enabled'] === 1 ? 'Switch off' : 'Switch on' ?>
+                    </button>
+                  </form>
 
                   <h3 style="margin-top:24px;">Last sign-in</h3>
                   <dl class="dre-profile-facts">

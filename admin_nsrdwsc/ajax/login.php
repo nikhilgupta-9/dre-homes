@@ -18,22 +18,32 @@ $tot2 = total_record($query2);
 $details = query_detail("tbl_login", "login_email='$login_email' and login_password='" . md5($login_password) . "'");
 
 if ($tot == 1) {
-    $_SESSION['user_id'] = $details['login_id'];
-    $_SESSION['username'] = $details['username'];
-    $_SESSION['email_id'] = $details['login_email'];
-    $_SESSION['login_type'] = $details['login_type'];
-    
-    // success log - this will now store session_id and login_time
-    $logger->logLogin($login_email, 'success');
+    if ((int) $details['two_factor_enabled'] === 1) {
+        // Password is right, but this account has email-code sign-in switched on: hold off on a
+        // full session until verify-2fa.php confirms the code (admin_nsrdwsc/ajax/verify-2fa.php).
+        $_SESSION['pending_2fa_login_id'] = $details['login_id'];
+        $sent = send_two_factor_code($conn, $details['login_id'], $details['login_email'], $details['username']);
+        $attr = $sent
+            ? ['status' => '2fa_required', 'msg' => 'We emailed a 6-digit code to ' . $details['login_email'] . '.']
+            : ['status' => 'error', 'msg' => 'Could not send your sign-in code right now. Please try again shortly.'];
+    } else {
+        $_SESSION['user_id'] = $details['login_id'];
+        $_SESSION['username'] = $details['username'];
+        $_SESSION['email_id'] = $details['login_email'];
+        $_SESSION['login_type'] = $details['login_type'];
 
-    // My Profile > Security & devices shows this.
-    $client_ip = $_SERVER['REMOTE_ADDR'] ?? '';
-    $stmt = mysqli_prepare($conn, "UPDATE tbl_login SET last_login_at = NOW(), last_login_ip = ? WHERE login_id = ?");
-    mysqli_stmt_bind_param($stmt, 'si', $client_ip, $details['login_id']);
-    mysqli_stmt_execute($stmt);
-    mysqli_stmt_close($stmt);
+        // success log - this will now store session_id and login_time
+        $logger->logLogin($login_email, 'success');
 
-    $attr = ['status' => 'success', 'msg' => 'Login Successful'];
+        // My Profile > Security & devices shows this.
+        $client_ip = $_SERVER['REMOTE_ADDR'] ?? '';
+        $stmt = mysqli_prepare($conn, "UPDATE tbl_login SET last_login_at = NOW(), last_login_ip = ? WHERE login_id = ?");
+        mysqli_stmt_bind_param($stmt, 'si', $client_ip, $details['login_id']);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+
+        $attr = ['status' => 'success', 'msg' => 'Login Successful'];
+    }
 } else if ($tot2 == 1) {
     // suspended
     $logger->logLogin($login_email, 'failed', 'Account Suspended');

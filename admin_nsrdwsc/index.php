@@ -64,10 +64,28 @@ include('lock.php');
 								<!--end::Action-->
 							</form>
 							<!--end::Form-->
+
+							<!--begin::2FA step (shown instead of the form above once a password with email-code sign-in switched on is accepted)-->
+							<form action="" method="post" id="tfa-form" hidden>
+								<div class="pb-13 pt-lg-0 pt-5">
+									<h3 class="font-weight-bolder text-dark font-size-h4 font-size-h1-lg">Enter your code</h3>
+									<div class="text-muted font-size-h6" id="tfaNote"></div>
+								</div>
+								<div class="err_msg" id="tfaMessage"></div>
+								<div class="form-group">
+									<label class="font-size-h6 font-weight-bolder text-dark">6-digit code</label>
+									<input class="form-control form-control-solid h-auto py-6 px-6 rounded-lg" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" name="code" id="tfaCode" autocomplete="one-time-code" placeholder="000000" />
+								</div>
+								<div class="pb-lg-0 pb-5">
+									<button type="submit" class="btn btn-primary font-weight-bolder font-size-h6 px-8 py-4 my-3 mr-3">Verify &amp; sign in</button>
+									<button type="button" id="tfaResend" class="btn btn-light font-weight-bolder font-size-h6 px-8 py-4 my-3">Resend code</button>
+								</div>
+							</form>
+							<!--end::2FA step-->
 						</div>
 						<!--end::login-->
-					
-					
+
+
 					</div>
 					<!--end::Content body-->
 					<script src="<?=BASE_URL?>assets/js/dre-biometric.js?v=3"></script>
@@ -97,6 +115,61 @@ include('lock.php');
 								button.innerHTML = label;
 								button.disabled = false;
 							});
+						});
+					})();
+					// Sign-in page: step 2, the emailed 6-digit code (ajax/verify-2fa.php, ajax/resend-2fa.php).
+					// login-form's own submit handler (site.js / main.js) posts to ajax/login.php and, on
+					// {"status":"2fa_required"}, calls window.dreShow2faStep(msg) instead of redirecting.
+					(function () {
+						var loginForm = document.getElementById('login-form');
+						var tfaForm = document.getElementById('tfa-form');
+						var tfaNote = document.getElementById('tfaNote');
+						var tfaMessage = document.getElementById('tfaMessage');
+						var tfaCode = document.getElementById('tfaCode');
+						var tfaResend = document.getElementById('tfaResend');
+
+						window.dreShow2faStep = function (msg) {
+							loginForm.hidden = true;
+							tfaForm.hidden = false;
+							tfaNote.textContent = msg || '';
+							tfaCode.value = '';
+							tfaCode.focus();
+						};
+
+						tfaForm.addEventListener('submit', function (event) {
+							event.preventDefault();
+							var submitButton = tfaForm.querySelector('button[type="submit"]');
+							submitButton.disabled = true;
+							fetch(base_url + 'ajax/verify-2fa.php', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+								body: 'code=' + encodeURIComponent(tfaCode.value.trim()),
+							}).then(function (response) { return response.json(); }).then(function (answer) {
+								submitButton.disabled = false;
+								if (answer.status === 'success') {
+									window.location = base_url + 'dashboard.php';
+									return;
+								}
+								tfaMessage.className = 'err_msg alert alert-danger';
+								tfaMessage.textContent = answer.msg;
+							}).catch(function () {
+								submitButton.disabled = false;
+								tfaMessage.className = 'err_msg alert alert-danger';
+								tfaMessage.textContent = 'Something went wrong, please try again.';
+							});
+						});
+
+						tfaResend.addEventListener('click', function () {
+							tfaResend.disabled = true;
+							fetch(base_url + 'ajax/resend-2fa.php', { method: 'POST' })
+								.then(function (response) { return response.json(); })
+								.then(function (answer) {
+									tfaResend.disabled = false;
+									tfaMessage.className = answer.status === 'success' ? 'err_msg alert alert-success' : 'err_msg alert alert-danger';
+									tfaMessage.textContent = answer.msg;
+								}).catch(function () {
+									tfaResend.disabled = false;
+								});
 						});
 					})();
 					</script>

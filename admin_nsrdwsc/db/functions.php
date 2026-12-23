@@ -3,6 +3,73 @@
 // Upload checks keep working on a server without PHP's fileinfo extension.
 require_once __DIR__ . '/../includes/finfo-fallback.php';
 
+/* ---- Two-factor (email OTP) sign-in ---- */
+
+// Makes a fresh 6-digit code for login_id, saves its hash (10 minute life, 0 attempts used),
+// and emails it. Returns true if the email was sent, false if it could not be (code is still saved,
+// so a resend reuses the same code rather than silently failing the sign-in).
+function send_two_factor_code($conn, $login_id, $login_email, $username)
+{
+	$code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+	$stmt = mysqli_prepare($conn, "UPDATE tbl_login SET two_factor_otp_hash = ?, two_factor_otp_expires_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE), two_factor_otp_attempts = 0, two_factor_otp_sent_at = NOW() WHERE login_id = ?");
+	$hash = password_hash($code, PASSWORD_DEFAULT);
+	mysqli_stmt_bind_param($stmt, 'si', $hash, $login_id);
+	mysqli_stmt_execute($stmt);
+	mysqli_stmt_close($stmt);
+
+	require_once __DIR__ . '/../../vendor/autoload.php';
+	try {
+		$mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+		if (secret('smtp_host')) {
+			$mail->isSMTP();
+			$mail->Host = secret('smtp_host');
+			$mail->Port = (int) secret('smtp_port', 587);
+			$mail->SMTPAuth = (bool) secret('smtp_user');
+			$mail->Username = (string) secret('smtp_user', '');
+			$mail->Password = (string) secret('smtp_pass', '');
+			$mail->SMTPSecure = $mail->Port === 465 ? \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS : \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+		}
+		$mail->CharSet = 'UTF-8';
+		$mail->setFrom(secret('smtp_from') ?: 'donotreply@drehomes.com', 'DRE Homes Admin');
+		$mail->addAddress($login_email, $username);
+		$mail->isHTML(false);
+		$mail->Subject = $code . ' is your DRE Homes admin sign-in code';
+		$mail->Body = "Hi $username,\r\n\r\nYour one-time sign-in code is: $code\r\n\r\nIt expires in 10 minutes. If you did not try to sign in, you can ignore this email.";
+		$mail->send();
+		return true;
+	} catch (\PHPMailer\PHPMailer\Exception $e) {
+		error_log('Two-factor code email not sent: ' . $e->getMessage());
+		return false;
+	}
+}
+
+// Checks a code typed against the one on file for login_id. Returns 'ok', 'wrong', 'expired' or 'locked'
+// (too many wrong tries — the user has to ask for a new code). A correct code is cleared so it cannot be reused.
+function check_two_factor_code($conn, $login_id, $code)
+{
+	$stmt = mysqli_prepare($conn, "SELECT two_factor_otp_hash, two_factor_otp_expires_at, two_factor_otp_attempts FROM tbl_login WHERE login_id = ?");
+	mysqli_stmt_bind_param($stmt, 'i', $login_id);
+	mysqli_stmt_execute($stmt);
+	$row = mysqli_stmt_get_result($stmt)->fetch_assoc();
+	mysqli_stmt_close($stmt);
+
+	if (!$row || $row['two_factor_otp_hash'] === null) {
+		return 'expired';
+	}
+	if ((int) $row['two_factor_otp_attempts'] >= 5) {
+		return 'locked';
+	}
+	if (strtotime($row['two_factor_otp_expires_at']) < time()) {
+		return 'expired';
+	}
+	if (!password_verify((string) $code, $row['two_factor_otp_hash'])) {
+		mysqli_query($conn, "UPDATE tbl_login SET two_factor_otp_attempts = two_factor_otp_attempts + 1 WHERE login_id = " . (int) $login_id);
+		return (int) $row['two_factor_otp_attempts'] + 1 >= 5 ? 'locked' : 'wrong';
+	}
+	mysqli_query($conn, "UPDATE tbl_login SET two_factor_otp_hash = NULL, two_factor_otp_expires_at = NULL, two_factor_otp_attempts = 0 WHERE login_id = " . (int) $login_id);
+	return 'ok';
+}
+
 function getYouTubeVideoId($url) {
     parse_str(parse_url($url, PHP_URL_QUERY), $vars);
     return $vars['v'] ?? '';

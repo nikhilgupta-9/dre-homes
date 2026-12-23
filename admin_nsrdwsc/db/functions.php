@@ -5,13 +5,13 @@ require_once __DIR__ . '/../includes/finfo-fallback.php';
 
 /* ---- Two-factor (email OTP) sign-in ---- */
 
-// Makes a fresh 6-digit code for login_id, saves its hash (1 minute life, 0 attempts used),
+// Makes a fresh 6-digit code for login_id, saves its hash (5 minute life, 0 attempts used),
 // and emails it. Returns true if the email was sent, false if it could not be (code is still saved,
 // so a resend reuses the same code rather than silently failing the sign-in).
 function send_two_factor_code($conn, $login_id, $login_email, $username)
 {
 	$code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-	$stmt = mysqli_prepare($conn, "UPDATE tbl_login SET two_factor_otp_hash = ?, two_factor_otp_expires_at = DATE_ADD(NOW(), INTERVAL 1 MINUTE), two_factor_otp_attempts = 0, two_factor_otp_sent_at = NOW() WHERE login_id = ?");
+	$stmt = mysqli_prepare($conn, "UPDATE tbl_login SET two_factor_otp_hash = ?, two_factor_otp_expires_at = DATE_ADD(NOW(), INTERVAL 5 MINUTE), two_factor_otp_attempts = 0, two_factor_otp_sent_at = NOW() WHERE login_id = ?");
 	$hash = password_hash($code, PASSWORD_DEFAULT);
 	mysqli_stmt_bind_param($stmt, 'si', $hash, $login_id);
 	mysqli_stmt_execute($stmt);
@@ -34,7 +34,7 @@ function send_two_factor_code($conn, $login_id, $login_email, $username)
 		$mail->addAddress($login_email, $username);
 		$mail->isHTML(false);
 		$mail->Subject = $code . ' is your DRE Homes admin sign-in code';
-		$mail->Body = "Hi $username,\r\n\r\nYour one-time sign-in code is: $code\r\n\r\nIt expires in 1 minute. If you did not try to sign in, you can ignore this email.";
+		$mail->Body = "Hi $username,\r\n\r\nYour one-time sign-in code is: $code\r\n\r\nIt expires in 5 minutes. If you did not try to sign in, you can ignore this email.";
 		$mail->send();
 		return true;
 	} catch (\PHPMailer\PHPMailer\Exception $e) {

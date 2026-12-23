@@ -36,6 +36,7 @@ if ($result === 'ok') {
     $_SESSION['username'] = $details['username'];
     $_SESSION['email_id'] = $details['login_email'];
     $_SESSION['login_type'] = $details['login_type'];
+    $_SESSION['login_at'] = time();
 
     $logger->logLogin($details['login_email'], 'success');
 

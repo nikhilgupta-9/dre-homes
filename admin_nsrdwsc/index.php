@@ -39,7 +39,7 @@ include('lock.php');
 									<h3 class="font-weight-bolder text-dark font-size-h4 font-size-h1-lg">Welcome to  Admin Panel</h3>
 								</div>
 								<!--begin::Title-->
-								<div class="err_msg"></div>
+								<div class="err_msg<?= isset($_GET['timeout']) ? ' alert alert-warning' : '' ?>"><?= isset($_GET['timeout']) ? 'Your session timed out after 3 hours. Please sign in again.' : '' ?></div>
 								<!--begin::Form group-->
 								<div class="form-group">
 									<label class="font-size-h6 font-weight-bolder text-dark">Email</label>

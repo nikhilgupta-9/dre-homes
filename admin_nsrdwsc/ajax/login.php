@@ -31,6 +31,7 @@ if ($tot == 1) {
         $_SESSION['username'] = $details['username'];
         $_SESSION['email_id'] = $details['login_email'];
         $_SESSION['login_type'] = $details['login_type'];
+        $_SESSION['login_at'] = time();
 
         // success log - this will now store session_id and login_time
         $logger->logLogin($login_email, 'success');

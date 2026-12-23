@@ -116,6 +116,7 @@ if ($action === 'login_verify') {
     $_SESSION['username'] = $row['username'];
     $_SESSION['email_id'] = $row['login_email'];
     $_SESSION['login_type'] = $row['login_type'];
+    $_SESSION['login_at'] = time();
     (new Logger($conn))->logLogin($row['login_email'], 'success');
     bio_send('success', 'Login Successful');
 }

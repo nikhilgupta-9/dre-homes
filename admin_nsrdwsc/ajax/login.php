@@ -21,10 +21,12 @@ if ($tot == 1) {
     if ((int) $details['two_factor_enabled'] === 1) {
         // Password is right, but this account has email-code sign-in switched on: hold off on a
         // full session until verify-2fa.php confirms the code (admin_nsrdwsc/ajax/verify-2fa.php).
-        $_SESSION['pending_2fa_login_id'] = $details['login_id'];
+        // The pending login is tracked by a token the browser sends back on every 2FA request
+        // (see create_two_factor_pending_token() in db/functions.php), not by $_SESSION.
+        $token = create_two_factor_pending_token($conn, $details['login_id']);
         $sent = send_two_factor_code($conn, $details['login_id'], $details['login_email'], $details['username']);
         $attr = $sent
-            ? ['status' => '2fa_required', 'msg' => 'We emailed a 6-digit code to ' . $details['login_email'] . '.']
+            ? ['status' => '2fa_required', 'msg' => 'We emailed a 6-digit code to ' . $details['login_email'] . '.', 'token' => $token]
             : ['status' => 'error', 'msg' => 'Could not send your sign-in code right now. Please try again shortly.'];
     } else {
         $_SESSION['user_id'] = $details['login_id'];

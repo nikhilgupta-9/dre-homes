@@ -127,11 +127,16 @@ include('lock.php');
 						var tfaMessage = document.getElementById('tfaMessage');
 						var tfaCode = document.getElementById('tfaCode');
 						var tfaResend = document.getElementById('tfaResend');
+						// Carries the pending login across the 2FA requests below instead of relying on
+						// the session/cookie (that was not reliably still there by the next request on
+						// the live server) — set from login.php's JSON reply, sent back on every request.
+						var tfaToken = '';
 
-						window.dreShow2faStep = function (msg) {
+						window.dreShow2faStep = function (msg, token) {
 							loginForm.hidden = true;
 							tfaForm.hidden = false;
 							tfaNote.textContent = msg || '';
+							tfaToken = token || '';
 							tfaCode.value = '';
 							tfaCode.focus();
 						};
@@ -143,7 +148,7 @@ include('lock.php');
 							fetch(base_url + 'ajax/verify-2fa.php', {
 								method: 'POST',
 								headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-								body: 'code=' + encodeURIComponent(tfaCode.value.trim()),
+								body: 'code=' + encodeURIComponent(tfaCode.value.trim()) + '&token=' + encodeURIComponent(tfaToken),
 							}).then(function (response) { return response.json(); }).then(function (answer) {
 								submitButton.disabled = false;
 								if (answer.status === 'success') {
@@ -161,7 +166,11 @@ include('lock.php');
 
 						tfaResend.addEventListener('click', function () {
 							tfaResend.disabled = true;
-							fetch(base_url + 'ajax/resend-2fa.php', { method: 'POST' })
+							fetch(base_url + 'ajax/resend-2fa.php', {
+								method: 'POST',
+								headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+								body: 'token=' + encodeURIComponent(tfaToken),
+							})
 								.then(function (response) { return response.json(); })
 								.then(function (answer) {
 									tfaResend.disabled = false;

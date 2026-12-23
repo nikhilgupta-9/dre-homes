@@ -5,11 +5,12 @@ include('../db/config.php');
 
 header('Content-Type: application/json; charset=utf-8');
 
-$login_id = (int) ($_SESSION['pending_2fa_login_id'] ?? 0);
-if ($login_id === 0) {
+$pending = login_id_for_two_factor_token($conn, $_POST['token'] ?? '');
+if (!$pending) {
     echo json_encode(['status' => 'error', 'msg' => 'Your sign-in attempt has expired. Please sign in again.']);
     exit;
 }
+$login_id = (int) $pending['login_id'];
 
 // Whether 30 seconds have passed since the last code is checked by MySQL's own NOW() rather than by
 // pulling the DATETIME into PHP (see the comment on check_two_factor_code() in db/functions.php for why).

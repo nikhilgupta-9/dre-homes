@@ -28,13 +28,18 @@ function send_two_factor_code($conn, $login_id, $login_email, $username)
 			$mail->Username = (string) secret('smtp_user', '');
 			$mail->Password = (string) secret('smtp_pass', '');
 			$mail->SMTPSecure = $mail->Port === 465 ? \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_SMTPS : \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+			// Without this a stalled SMTP connection can sit for PHPMailer's default 5-minute
+			// timeout, which on the live server's 100-second max_execution_time (.htaccess)
+			// just kills the whole login request instead of failing the email quickly.
+			$mail->Timeout = 15;
+			$mail->SMTPKeepAlive = false;
 		}
 		$mail->CharSet = 'UTF-8';
 		$mail->setFrom(secret('smtp_from') ?: 'donotreply@drehomes.com', 'DRE Homes Admin');
 		$mail->addAddress($login_email, $username);
 		$mail->isHTML(false);
 		$mail->Subject = $code . ' is your DRE Homes admin sign-in code';
-		$mail->Body = "Hi $username,\r\n\r\nYour one-time sign-in code is: $code\r\n\r\nIt expires in 5 minutes. If you did not try to sign in, you can ignore this email.";
+		$mail->Body = "Hi $username,\r\n\r\nYour one-time sign-in code is: $code\r\n\r\nIt expires in 1 minute. If you did not try to sign in, you can ignore this email.";
 		$mail->send();
 		return true;
 	} catch (\PHPMailer\PHPMailer\Exception $e) {
@@ -73,6 +78,48 @@ function check_two_factor_code($conn, $login_id, $code)
 	}
 	mysqli_query($conn, "UPDATE tbl_login SET two_factor_otp_hash = NULL, two_factor_otp_expires_at = NULL, two_factor_otp_attempts = 0 WHERE login_id = " . (int) $login_id);
 	return 'ok';
+}
+
+// Makes the token that carries a pending 2FA login across requests (ajax/login.php ->
+// ajax/verify-2fa.php / ajax/resend-2fa.php) without relying on $_SESSION (024_two_factor_pending_token.sql
+// — the session was not reliably there by the next request on the live server). Only the
+// token's SHA-256 is stored; the raw token itself goes to the browser once, in login.php's
+// JSON reply, and the browser sends it back as a normal POST field on every later 2FA request.
+function create_two_factor_pending_token($conn, $login_id)
+{
+	$token = bin2hex(random_bytes(32));
+	$hash = hash('sha256', $token);
+	$stmt = mysqli_prepare($conn, "UPDATE tbl_login SET two_factor_token_hash = ?, two_factor_token_expires_at = DATE_ADD(NOW(), INTERVAL 10 MINUTE) WHERE login_id = ?");
+	mysqli_stmt_bind_param($stmt, 'si', $hash, $login_id);
+	mysqli_stmt_execute($stmt);
+	mysqli_stmt_close($stmt);
+	return $token;
+}
+
+// The login_id, username and login_email a still-valid pending-login token belongs to, or
+// null when the token is missing, wrong or past its 10-minute life.
+function login_id_for_two_factor_token($conn, $token)
+{
+	$token = trim((string) $token);
+	if ($token === '') {
+		return null;
+	}
+	$hash = hash('sha256', $token);
+	$stmt = mysqli_prepare($conn, "SELECT login_id, username, login_email FROM tbl_login WHERE two_factor_token_hash = ? AND two_factor_token_expires_at > NOW()");
+	mysqli_stmt_bind_param($stmt, 's', $hash);
+	mysqli_stmt_execute($stmt);
+	$row = mysqli_stmt_get_result($stmt)->fetch_assoc();
+	mysqli_stmt_close($stmt);
+	return $row ?: null;
+}
+
+// Clears a pending-login token once it is no longer needed (sign-in finished, or started over).
+function clear_two_factor_pending_token($conn, $login_id)
+{
+	$stmt = mysqli_prepare($conn, "UPDATE tbl_login SET two_factor_token_hash = NULL, two_factor_token_expires_at = NULL WHERE login_id = ?");
+	mysqli_stmt_bind_param($stmt, 'i', $login_id);
+	mysqli_stmt_execute($stmt);
+	mysqli_stmt_close($stmt);
 }
 
 function getYouTubeVideoId($url) {

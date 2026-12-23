@@ -9,11 +9,12 @@ include('../includes/Logger.php');
 
 header('Content-Type: application/json; charset=utf-8');
 
-$login_id = (int) ($_SESSION['pending_2fa_login_id'] ?? 0);
-if ($login_id === 0) {
+$pending = login_id_for_two_factor_token($conn, $_POST['token'] ?? '');
+if (!$pending) {
     echo json_encode(['status' => 'error', 'msg' => 'Your sign-in attempt has expired. Please sign in again.']);
     exit;
 }
+$login_id = (int) $pending['login_id'];
 
 $code = trim((string) ($_POST['code'] ?? ''));
 if (!preg_match('/^[0-9]{6}$/', $code)) {
@@ -31,7 +32,7 @@ if ($result === 'ok') {
     $details = mysqli_stmt_get_result($stmt)->fetch_assoc();
     mysqli_stmt_close($stmt);
 
-    unset($_SESSION['pending_2fa_login_id']);
+    clear_two_factor_pending_token($conn, $login_id);
     $_SESSION['user_id'] = $details['login_id'];
     $_SESSION['username'] = $details['username'];
     $_SESSION['email_id'] = $details['login_email'];

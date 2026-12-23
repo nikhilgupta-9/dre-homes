@@ -208,7 +208,7 @@ submitHandler:function(form)
 			}
 			else if(r.status=='2fa_required' && typeof window.dreShow2faStep==='function')
 			{
-				window.dreShow2faStep(r.msg);
+				window.dreShow2faStep(r.msg, r.token);
 			}
 			else
 			{

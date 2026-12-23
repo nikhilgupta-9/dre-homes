@@ -47,7 +47,12 @@ function send_two_factor_code($conn, $login_id, $login_email, $username)
 // (too many wrong tries — the user has to ask for a new code). A correct code is cleared so it cannot be reused.
 function check_two_factor_code($conn, $login_id, $code)
 {
-	$stmt = mysqli_prepare($conn, "SELECT two_factor_otp_hash, two_factor_otp_expires_at, two_factor_otp_attempts FROM tbl_login WHERE login_id = ?");
+	// The "still valid" check is left to MySQL's own NOW() (the same clock send_two_factor_code() used
+	// to set two_factor_otp_expires_at) instead of pulling the DATETIME into PHP and re-reading it with
+	// strtotime(): PHP here runs under date_default_timezone_set('Asia/Kolkata', db/config.php), and on
+	// a server where MySQL's own time zone is not also Kolkata (UTC is common on shared hosting),
+	// strtotime() would silently misread the string and the code could look expired the moment it is sent.
+	$stmt = mysqli_prepare($conn, "SELECT two_factor_otp_hash, (two_factor_otp_expires_at > NOW()) AS still_valid, two_factor_otp_attempts FROM tbl_login WHERE login_id = ?");
 	mysqli_stmt_bind_param($stmt, 'i', $login_id);
 	mysqli_stmt_execute($stmt);
 	$row = mysqli_stmt_get_result($stmt)->fetch_assoc();
@@ -59,7 +64,7 @@ function check_two_factor_code($conn, $login_id, $code)
 	if ((int) $row['two_factor_otp_attempts'] >= 5) {
 		return 'locked';
 	}
-	if (strtotime($row['two_factor_otp_expires_at']) < time()) {
+	if ((int) $row['still_valid'] !== 1) {
 		return 'expired';
 	}
 	if (!password_verify((string) $code, $row['two_factor_otp_hash'])) {

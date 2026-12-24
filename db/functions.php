@@ -4596,8 +4596,12 @@ function get_communities_page_data()
 	foreach ($featured_raw as $f) {
 		$img = trim((string) $f['comm_thumb_img']);
 		$desc = trim(strip_tags((string) $f['comm_long_descp']));
+		// Featured cards are sometimes an editorial "collection" (e.g. "Waterside Living") rather
+		// than one real community, and have no comm_slug on purpose — there is no single detail
+		// page for them. Falling back to the numeric comm_id used to send these to a broken
+		// /community/144-style URL; leaving 'url' empty makes the template render a plain card instead.
 		$slug = trim((string) $f['comm_slug']);
-		$url = $slug !== '' ? page_link($slug, 'community/' . $slug) : BASE_URL . 'community/' . (int) $f['comm_id'];
+		$url = $slug !== '' ? page_link($slug, 'community/' . $slug) : '';
 		$featured[] = [
 			'id' => (int) $f['comm_id'],
 			'heading' => trim((string) $f['comm_heading']),

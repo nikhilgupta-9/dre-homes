@@ -67,7 +67,8 @@ include('common/header.php');
       </div>
       <div class="lfs">
         <?php foreach ($data['featured'] as $idx => $f): ?>
-          <a class="lf reveal" href="<?= htmlspecialchars($f['url']) ?>">
+          <?php $tag = !empty($f['url']) ? 'a' : 'div'; ?>
+          <<?= $tag ?> class="lf reveal"<?= !empty($f['url']) ? ' href="' . htmlspecialchars($f['url']) . '"' : '' ?>>
             <span class="lf-bg" <?php if (!empty($f['image'])): ?>
                 style="background-image: url('<?= htmlspecialchars($f['image']) ?>');" <?php endif; ?>></span>
             <span class="lf-no"><?= sprintf('%02d', $idx + 1) ?></span>
@@ -79,7 +80,7 @@ include('common/header.php');
               <?php endif; ?>
 
             </span>
-          </a>
+          </<?= $tag ?>>
         <?php endforeach; ?>
       </div>
     </div>

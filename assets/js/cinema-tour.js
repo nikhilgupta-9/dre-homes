@@ -356,20 +356,22 @@
   var masterGain = null;
   var padRunning = false;
 
-  // Keep ambient bed ultra-clean so narration is ALWAYS 100% intelligible
+  // Only play a real ambient MP3 bed when provided — zero low-fi synth hum competing with voice clarity
   function updateAmbientGain() {
     var quiet = state.speaking || state.useMp3Track || !!state.voiceLoading[state.voiceLang];
     if (ambientEl) {
-      ambientEl.volume = (state.muted || !state.playing) ? 0 : (quiet ? 0.08 : 0.22);
+      ambientEl.volume = (state.muted || !state.playing) ? 0 : (quiet ? 0.065 : 0.22);
     }
-    if (audioCtx && masterGain) {
-      try {
-        var now = audioCtx.currentTime;
-        var target = (state.muted || !state.playing || quiet) ? 0.0001 : 0.09;
-        masterGain.gain.cancelScheduledValues(now);
-        masterGain.gain.setTargetAtTime(target, now, 0.35);
-      } catch (e) {}
+  }
+
+  function startAmbientBed() {
+    if (state.muted || !data.ambientUrl) return;
+    if (!ambientEl) {
+      ambientEl = new Audio(data.ambientUrl);
+      ambientEl.loop = true;
     }
+    updateAmbientGain();
+    ambientEl.play().catch(function () {});
   }
 
   function clearPendingAudioListeners() {
@@ -384,53 +386,7 @@
     }
   }
 
-  function unlockAudioGesture() {
-    if (audioCtx && audioCtx.state === "suspended") {
-      audioCtx.resume().catch(function () {});
-    }
-  }
-
-  function startAmbientBed() {
-    if (state.muted) return;
-    if (data.ambientUrl) {
-      if (!ambientEl) {
-        ambientEl = new Audio(data.ambientUrl);
-        ambientEl.loop = true;
-      }
-      updateAmbientGain();
-      ambientEl.play().catch(function () {});
-      return;
-    }
-    // Only use whisper-soft synth pad when NO voiceover track is active
-    if (state.useMp3Track || state.speaking) return;
-    var AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
-    try {
-      if (!audioCtx) {
-        audioCtx = new AudioCtx();
-        masterGain = audioCtx.createGain();
-        masterGain.gain.value = 0.0001;
-        var filter = audioCtx.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.value = 340;
-        filter.connect(masterGain);
-        masterGain.connect(audioCtx.destination);
-        [146.83, 220.0, 293.66].forEach(function (freq, i) {
-          var osc = audioCtx.createOscillator();
-          osc.type = "sine";
-          osc.frequency.value = freq;
-          var g = audioCtx.createGain();
-          g.gain.value = i === 0 ? 0.05 : 0.025;
-          osc.connect(g);
-          g.connect(filter);
-          osc.start();
-        });
-        padRunning = true;
-      }
-      if (audioCtx.state === "suspended") audioCtx.resume().catch(function () {});
-      if (padRunning) updateAmbientGain();
-    } catch (e) {}
-  }
+  function unlockAudioGesture() {}
 
   function stopAllAudio() {
     voSwitchToken++;
@@ -669,10 +625,15 @@
     }
     if (state.voiceLoading[lang]) return;
 
-    // Immediately speak server-seeded English narration if switching to/opening EN while warming MP3
+    // Keep fallback speech quiet briefly while a fresh studio MP3 is actively fetching (~2-4s),
+    // so users hear the crisp neural studio voice immediately instead of an OS robot voice.
     if (state.open && !state.ended && !state.muted && state.playing && state.sceneIndex >= 0 && !state.speaking && lang === "en-US") {
       showSubtitle(sceneLine(state.sceneIndex));
-      speakFallbackLine(state.sceneIndex);
+      setTimeout(function () {
+        if (state.open && !state.ended && !state.muted && state.playing && state.voiceLang === "en-US" && !state.useMp3Track && !state.speaking) {
+          speakFallbackLine(state.sceneIndex);
+        }
+      }, 2600);
     }
 
     state.voiceLoading[lang] = true;

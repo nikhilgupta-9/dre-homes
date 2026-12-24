@@ -334,6 +334,15 @@
         });
         shown.forEach((el, index) => {
           el.hidden = false;
+          const img = el.querySelector("img");
+          if (img) {
+            if (img.dataset.src) {
+              img.src = img.dataset.src;
+              img.removeAttribute("data-src");
+            }
+            img.loading = "eager";
+            if (img.complete && img.naturalWidth) img.classList.remove("sk-ld");
+          }
           const current = grid.children[index];
           if (current !== el) grid.insertBefore(el, current || null);
         });
@@ -356,6 +365,19 @@
           lastSort = st.sort;
         }
         items.forEach((el) => (el.hidden = !vis.has(el)));
+      }
+      // Pre-warm next page's thumbnails so paging forward feels instant with zero grey skeleton flash
+      if (o.mode === "pages" && o.per) {
+        const nextStart = st.page * o.per;
+        view.slice(nextStart, nextStart + o.per).forEach((el) => {
+          const img = el.querySelector("img");
+          const url = img && (img.dataset.src || img.getAttribute("src"));
+          if (url && !/^data:/i.test(url)) {
+            const p = new Image();
+            p.decoding = "async";
+            p.src = url;
+          }
+        });
       }
       if (o.delay) shown.forEach((el, i) => (el.style.animationDelay = o.delay(i)));
       if (o.render) o.render(view, shown, st, scroll);

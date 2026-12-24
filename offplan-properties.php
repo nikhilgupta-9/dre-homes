@@ -26,7 +26,7 @@ $hero_subtitle = !empty($meta_tags['meta_description'])
 
 $page = [
     'active' => 'properties',
-    'css' => ['assets/css/suggest.css', 'assets/css/pages/offplan-properties.css'],
+    'css' => ['assets/css/suggest.css', 'assets/css/pages/offplan-properties.css?v=2'],
     'js' => ['assets/js/suggest.js'],
 ];
 
@@ -160,7 +160,17 @@ include('common/header.php');
         </div>
 
         <div class="opg" id="opGrid" aria-live="polite">
-<?php foreach ($projects as $i => $p) { ?>
+<?php
+$fallback_logo = BASE_URL . 'admin_nsrdwsc/assets/media/logos/logo-light.png';
+foreach ($projects as $i => $p) {
+  $is_initial = $i < $cards_per_page;
+  $img_src = $p['img'] !== '' ? $p['img'] : $fallback_logo;
+  $is_fallback = $p['img'] === '';
+  $loading_attr = $is_initial ? 'eager' : 'lazy';
+  $priority_attr = $i < 3 ? ' fetchpriority="high"' : '';
+  $fallback_style = $is_fallback ? ' style="object-fit:contain;padding:24px;background:#1d1915;"' : '';
+  if (!$is_initial) { echo "          <template data-list-item>\n"; }
+?>
           <article
             class="oc"<?= $p['emirate'] !== '' ? "\n            data-e=\"" . e($p['emirate']) . '"' : '' ?>
 
@@ -169,12 +179,12 @@ include('common/header.php');
             data-p="<?= $p['price'] ?>"<?= $p['beds'] ? "\n            data-bmin=\"" . $p['bed_min'] . "\"\n            data-bmax=\"" . $p['bed_max'] . '"' : '' ?><?= $p['bed_list'] !== '' ? "\n            data-blist=\"" . $p['bed_list'] . '"' : '' ?>
 
             data-u="<?= e($p['slug']) ?>"
-            data-name="<?= e($p['name']) ?>"<?= $i >= $cards_per_page ? "\n            hidden=\"\"" : '' ?>
+            data-name="<?= e($p['name']) ?>"
             data-project-name="<?= e($p['project_name']) ?>"
 
           >
             <a class="oc-img" href="<?= e($p['url']) ?>"
-              ><img src="<?= e($p['img']) ?>" alt="<?= e($p['name']) ?>" loading="lazy" onerror="this.onerror=null; this.src='<?= BASE_URL ?>admin_nsrdwsc/assets/media/logos/logo-light.png'; this.style.objectFit='contain'; this.style.padding='20px';" /><span class="badge">Off plan</span
+              ><img src="<?= e($img_src) ?>" alt="<?= e($p['name']) ?>" loading="<?= $loading_attr ?>" decoding="async"<?= $priority_attr ?><?= $fallback_style ?> onerror="this.onerror=null; this.src='<?= e($fallback_logo) ?>'; this.style.objectFit='contain'; this.style.padding='24px'; this.style.background='#1d1915';" /><span class="badge">Off plan</span
               ><?php if ($p['area'] !== '') { ?><span class="oc-loc"><?= svg_icon('pin') ?><?= e($p['area']) ?></span><?php } ?></a
             >
             <button class="oc-fav" data-u="<?= e($p['slug']) ?>" aria-pressed="false" aria-label="Save <?= e($p['name']) ?>">♡</button>
@@ -195,7 +205,7 @@ include('common/header.php');
               </div>
             </div>
           </article>
-<?php } ?>
+<?php if (!$is_initial) { echo "          </template>\n"; } } ?>
         </div>
         <div class="op-empty glass" id="opEmpty" hidden="">
           <h3>No projects match these filters.</h3>

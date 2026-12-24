@@ -1587,7 +1587,7 @@ function get_offplan_content()
 function get_offplan_projects()
 {
 	$rows = db_all(
-		"SELECT p.proj_name, p.proj_name_on_card, p.proj_slug, p.prj_thumb_img,
+		"SELECT p.prj_id, p.proj_name, p.proj_name_on_card, p.proj_slug, p.prj_thumb_img,
 					COALESCE(f.price_aed, p.proj_price) AS proj_price,
 					p.proj_bedroom, p.proj_bedroom_on_card, p.proj_location, p.emirate,
 					d.dev_heading, c.comm_location
@@ -1598,6 +1598,7 @@ function get_offplan_projects()
 			WHERE p.prj_type_id = 1 AND p.is_active = '1'
 			ORDER BY p.proj_posted_on DESC, p.prj_id DESC"
 	);
+	$media_base = dirname(__DIR__) . '/admin_nsrdwsc/assets/media/project/';
 	$projects = [];
 	foreach ($rows as $row) {
 		$name_on_card = trim((string) ($row['proj_name_on_card'] ?? ''));
@@ -1613,7 +1614,23 @@ function get_offplan_projects()
 		$price = parse_price($row['proj_price'] ?? 0);
 		$thumb_raw = trim((string) ($row['prj_thumb_img'] ?? ''));
 		$first_thumb = $thumb_raw !== '' ? trim(explode(',', $thumb_raw)[0]) : '';
-		$thumb_url = $first_thumb !== '' ? dre_img(BASE_URL_IMG . 'project/thumb/' . rawurlencode($first_thumb)) : '';
+		$thumb_url = '';
+		if ($first_thumb !== '' && is_file($media_base . 'thumb/' . $first_thumb)) {
+			$thumb_url = dre_img(BASE_URL_IMG . 'project/thumb/' . rawurlencode($first_thumb));
+		} else {
+			// Fall back to the project's first existing gallery image instead of emitting a 404 thumbnail
+			$gal_rows = db_all(
+				"SELECT gallery_img FROM tbl_proj_gallery WHERE proj_id = ? AND is_active = '1' ORDER BY proj_gallery_id ASC LIMIT 5",
+				[(int) ($row['prj_id'] ?? 0)]
+			);
+			foreach ($gal_rows as $gr) {
+				$gf = trim((string) ($gr['gallery_img'] ?? ''));
+				if ($gf !== '' && is_file($media_base . 'gallery/' . $gf)) {
+					$thumb_url = dre_img(BASE_URL_IMG . 'project/gallery/' . rawurlencode($gf));
+					break;
+				}
+			}
+		}
 
 		$projects[] = [
 			'name' => $name,
@@ -1665,6 +1682,7 @@ function get_offplan_filters(array $projects)
 		'total' => count($projects),
 		'quick_developers' => $quick,
 		'developers' => array_keys($developers),
+		'areas' => array_values($areas),
 		'emirates' => array_keys($count_by('emirate')),
 		'beds' => array_values($beds),
 		'prices' => [500000, 750000, 1000000, 2000000, 3000000, 4000000, 5000000, 6000000, 7000000, 8000000, 9000000, 10000000, 15000000, 25000000],
@@ -9127,7 +9145,7 @@ function cinema_tour_voiceover_paths($slug, array $lines, $lang = 'en-US')
 {
     $lang_code = blog_audio_lang_code($lang);
     $safe_slug = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
-    $sig = substr(md5(implode('|', $lines) . '|' . $lang_code . '|v3'), 0, 10);
+    $sig = substr(md5(implode('|', $lines) . '|' . $lang_code . '|v4'), 0, 10);
     $cache_dir = __DIR__ . '/../admin_nsrdwsc/assets/media/property/tour-vo/';
     $mp3_name = "{$safe_slug}-{$lang_code}-{$sig}.mp3";
     return [

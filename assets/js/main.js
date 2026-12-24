@@ -801,7 +801,7 @@ new MutationObserver((ms) =>
     }
   };
   function img(el) {
-    if (el.matches(SKIP) || el._sk === el.src) return;
+    if (el.matches(SKIP) || el.closest("[hidden]") || el._sk === el.src) return;
     el._sk = el.src;
     el.classList.remove("sk-in");
     if (el.complete && el.naturalWidth) {

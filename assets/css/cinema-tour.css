@@ -349,10 +349,10 @@ dialog.ct-modal::backdrop {
   background: rgba(201, 173, 138, 0.72);
 }
 .ct-watermark {
-  height: 26px;
+  height: 30px;
   width: auto;
-  opacity: 0.86;
-  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.6));
+  opacity: 0.9;
+  filter: brightness(0) invert(1) drop-shadow(0 2px 10px rgba(0, 0, 0, 0.6));
 }
 
 /* Synchronized Chapter Lower-Third with staggered entrance */
@@ -497,10 +497,11 @@ dialog.ct-modal::backdrop {
   pointer-events: auto;
 }
 .ct-outro-logo {
-  height: 42px;
+  height: 48px;
   width: auto;
   margin-bottom: 16px;
   opacity: 0.94;
+  filter: brightness(0) invert(1);
 }
 .ct-outro .eyebrow {
   color: var(--acc, #c9ad8a);
@@ -717,7 +718,7 @@ dialog.ct-modal::backdrop {
     width: 14px;
   }
   .ct-watermark {
-    height: 20px;
+    height: 24px;
   }
   /* Caption sits cleanly BELOW the photo on mobile — zero photo obstruction, razor-sharp vista */
   .ct-caption {

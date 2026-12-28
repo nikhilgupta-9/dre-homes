@@ -7,6 +7,11 @@ $footer_info = $footer_info ?? (select_row('tbl_footer_info', 'is_active=1') ?: 
 $header_info = $header_info ?? (select_row('tbl_header_info', 'is_active=1') ?: []);
 $page = $page ?? ['js' => []];
 
+// No-server-cron daily warm-up of the Arabic off-plan property cache (5/day): a fast file-marker
+// check on every page view, actual translation batch only on the first visit after midnight, and
+// only after this response has already been sent — see trigger_daily_property_translation_warmup().
+trigger_daily_property_translation_warmup(5);
+
 // Top communities and developers by number of projects (same lists as the old footer)
 $footer_comms = [];
 $res = mysqli_query($conn, "SELECT tc.comm_slug, tc.comm_heading, COUNT(*) AS total_proj

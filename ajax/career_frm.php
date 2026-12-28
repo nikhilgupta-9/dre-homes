@@ -99,7 +99,17 @@ if (!$saved) {
 	career_reply('error', 'Something went wrong, please try again later.', 500);
 }
 
-// Email to the careers inbox (same recipients as the old site); the application is already saved if this fails
+// Email to the careers inbox (same recipients as the old site); the application is already saved if this fails.
+// Same send-then-fallback pattern as ajax/offplan_frm.php (the working home-page CTA form): try
+// PHPMailer first, and if that fails (e.g. no SMTP configured locally), fall back to PHP's mail()
+// so the notification still goes out — mail() can't carry an attachment, so the fallback only
+// adds the resume as a text link instead of attaching the file.
+$subject = date('d-m-Y H:i:s') . ' : Enquiry from Drehomes:Resume';
+$email_body = "Name:- $first_name\r\nEmail ID:- $email_id\r\nMobile:- $phone\r\nLinkedin URL:- $linkedin_url\r\nPosition:- $pos\r\n"
+	. ($message !== '' ? "Message:- $message\r\n" : '')
+	. "IP Addr:- $ip_address";
+
+$sent = false;
 try {
 	$mail = new PHPMailer(true);
 	if (secret('smtp_host')) {
@@ -115,16 +125,27 @@ try {
 	$mail->setFrom(secret('smtp_from') ?: 'donotreply@drehomes.com', $first_name);
 	$mail->addAddress('newcareer@drehomes.com');
 	$mail->addCC('hr@drehomes.com');
+	$mail->addCC('leads@drehomes.ae');
 	$mail->addReplyTo($email_id, $first_name);
 	$mail->addAttachment($folder . $resume);
 	$mail->isHTML(false);
-	$mail->Subject = date('d-m-Y H:i:s') . ' : Enquiry from Drehomes:Resume';
-	$mail->Body = "Name:- $first_name\r\nEmail ID:- $email_id\r\nMobile:- $phone\r\nLinkedin URL:- $linkedin_url\r\nPosition:- $pos\r\n"
-		. ($message !== '' ? "Message:- $message\r\n" : '')
-		. "IP Addr:- $ip_address";
-	$mail->send();
+	$mail->Subject = $subject;
+	$mail->Body = $email_body;
+	$sent = $mail->send();
 } catch (Exception $e) {
-	error_log('Careers form: email not sent: ' . $e->getMessage());
+	error_log('Careers form: PHPMailer error: ' . $e->getMessage());
+}
+
+if (!$sent) {
+	$fallback_body = $email_body . "\r\nCV: " . BASE_URL . "resume/" . rawurlencode($resume) . "\r\n";
+	$headers = "From: donotreply@drehomes.com\r\n";
+	$headers .= "Reply-To: $email_id\r\n";
+	$headers .= "Cc: hr@drehomes.com,leads@drehomes.ae\r\n";
+	$headers .= "MIME-Version: 1.0\r\n";
+	$headers .= "Content-Type: text/plain; charset=UTF-8\r\n";
+	if (!@mail('newcareer@drehomes.com', $subject, $fallback_body, $headers)) {
+		error_log('Careers form: mail() fallback failed for ' . $email_id);
+	}
 }
 
 career_reply('success', 'Thank you, your application has been received.');

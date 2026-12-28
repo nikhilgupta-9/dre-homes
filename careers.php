@@ -8,7 +8,7 @@ $career = select_row('tbl_career_content', 'is_active=1') ?: [];
 $positions = select_all('tbl_position', 'is_active=1 ORDER BY pos_id DESC');
 $focus_areas = select_all('tbl_focus_area', 'is_active=1 ORDER BY focus_area_id ASC');
 $career_awards = select_all('tbl_career_awards', 'is_active=1 ORDER BY carr_award_id ASC');
-$gallery = select_all('tbl_career_gallery', 'is_active=1 ORDER BY career_gallry_id ASC');
+$gallery = select_all('tbl_career_gallery', 'is_active=1 ORDER BY display_order ASC, career_gallry_id ASC');
 $team_count = count(select_all('tbl_team', 'is_active=1'));
 $awards_count = count(select_all('tbl_awards', 'is_active=1'));
 

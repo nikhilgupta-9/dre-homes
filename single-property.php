@@ -211,7 +211,17 @@ include('common/header.php');
   </div>
 </header>
 
-<?php if (!empty($ct_scenes)) { ?>
+<?php if (!empty($ct_scenes)) {
+  $ct_brand_logo = '';
+  if (!empty($header_details['header_logo'])) {
+    $ct_brand_logo = dre_img(BASE_URL_IMG . 'header/' . $header_details['header_logo'], 300);
+  } elseif (!empty($footer_info['footer_logo'])) {
+    $ct_brand_logo = dre_img(BASE_URL_IMG . 'footer/' . $footer_info['footer_logo'], 300);
+  } else {
+    $ct_brand_logo = asset_url('assets/img/bee-sign.png');
+  }
+  $ct_brand_alt = !empty($header_details['header_logo_alt']) ? $header_details['header_logo_alt'] : 'DRE Real Estate logo';
+?>
 <dialog class="ct-modal" id="cinemaTourModal" aria-label="<?= e($property['name']) ?> property film">
   <div class="ct-shell">
     <div class="ct-topbar">
@@ -264,7 +274,7 @@ include('common/header.php');
             <span class="ct-counter-line" aria-hidden="true"></span>
             <span id="ctCounterLabel">Gallery</span>
           </div>
-          <img class="ct-watermark" src="<?= asset_url('assets/img/logo-white.png') ?>" alt="DRE Homes" />
+          <img class="ct-watermark" src="<?= e($ct_brand_logo) ?>" alt="<?= e($ct_brand_alt) ?>" />
         </div>
 
         <div class="ct-pause-flash" aria-hidden="true">
@@ -295,7 +305,7 @@ include('common/header.php');
 
       <!-- Signature Closing CTA Card -->
       <div class="ct-outro" id="ctOutro">
-        <img class="ct-outro-logo" src="<?= asset_url('assets/img/logo-white.png') ?>" alt="DRE Homes" />
+        <img class="ct-outro-logo" src="<?= e($ct_brand_logo) ?>" alt="<?= e($ct_brand_alt) ?>" />
         <span class="eyebrow">Curated &amp; Represented by DRE Homes</span>
         <h3 class="serif"><?= e($property['name']) ?></h3>
         <p>This residence is thoughtfully represented and guided by DRE Homes — from your first private viewing to handover and beyond.</p>

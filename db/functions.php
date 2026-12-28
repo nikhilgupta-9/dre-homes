@@ -4836,13 +4836,20 @@ function get_single_community_data($slug)
 	// 3. Projects in this community joined with tbl_developer — every listing type
 	//    (off-plan, ready to move in, international, buy, rent) shares prj_comm_id,
 	//    so this already mixes them; prj_type_id is read below to route and label each one.
+	// A community row can also be a "featured collection" (e.g. Waterside Living, Live in
+	// Harmony, The Luxe Life) — an editorial grouping across many real communities rather than
+	// one place. Add/edit project (admin) lets a project be tagged into any of these via the
+	// "Featured communities" checkboxes, saved as a comma list in proj_comm_feat. A collection
+	// has no projects with prj_comm_id set to it, so matching either column here serves both a
+	// normal community page and a collection page from the same query.
 	$projects_raw = db_all("
-			SELECT p.prj_id, p.prj_type_id, p.proj_name, p.proj_slug, p.prj_thumb_img, p.proj_price, p.proj_bedroom,
+			SELECT p.prj_id, p.prj_type_id, p.proj_name_on_card, p.proj_slug, p.prj_thumb_img, p.proj_price, p.proj_bedroom,
 				p.proj_status, p.proj_whatsaapno, p.proj_overview, p.proj_markfeat,
 				d.dev_heading, d.dev_id, d.dev_slug
 			FROM tbl_proj p
 			LEFT JOIN tbl_developer d ON p.prj_dev_id = d.dev_id
-			WHERE p.prj_comm_id = $comm_id AND p.is_active = '1'
+			WHERE p.is_active = '1'
+				AND (p.prj_comm_id = $comm_id OR FIND_IN_SET($comm_id, p.proj_comm_feat))
 			ORDER BY p.proj_markfeat DESC, p.prj_id DESC
 		") ?: [];
 
@@ -4889,7 +4896,7 @@ function get_single_community_data($slug)
 		$projects[] = [
 			'id' => (int) $p['prj_id'],
 			'type_id' => (int) $p['prj_type_id'],
-			'name' => trim((string) $p['proj_name']),
+			'name' => trim((string) $p['proj_name_on_card']),
 			'slug' => $p_slug,
 			'url' => $p_url,
 			'developer' => $dev_name,
@@ -8819,6 +8826,96 @@ function property_translation_cache_path($slug, $lang_code)
 // the cache key changes and it retranslates on the next visit. Returns [] when the project
 // does not exist. Falls back to the English text for any field translation fails on
 // (translate_for_narration() never throws), so the page never 404s over a translate failure.
+// Cheap check for ai/cron/warm_property_translations.php: true when $slug already has a
+// current (content-hash-matching) Arabic translation cached, so the cron can skip it without
+// paying for a translate call. Mirrors the hash in get_offplan_project_translated() above.
+function property_translation_is_cached($slug, $lang_code = 'ar')
+{
+    $base = get_offplan_project($slug);
+    if (!$base) {
+        return false;
+    }
+    $hash = md5($base['name'] . '|' . $base['overview_html'] . '|' . $base['location'] . '|' . $base['type'] . '|' . $base['payment_plan'] . '|' . $base['handover']);
+    $cache_path = property_translation_cache_path($base['slug'], $lang_code);
+    if (!is_file($cache_path)) {
+        return false;
+    }
+    $cached = json_decode((string) file_get_contents($cache_path), true);
+    return is_array($cached) && ($cached['hash'] ?? '') === $hash && !empty($cached['data']);
+}
+
+// Translates up to $limit off-plan projects that do not have a current Arabic cache yet,
+// oldest prj_id first. Shared by ai/cron/warm_property_translations.php and
+// trigger_daily_property_translation_warmup() below, so both stay in sync.
+function warm_property_translations_batch($limit = 5, $lang_code = 'ar')
+{
+    $slugs = db_all(
+        "SELECT TRIM(proj_slug) AS slug FROM tbl_proj
+            WHERE is_active = '1' AND prj_type_id IN (1, 4) AND TRIM(proj_slug) <> ''
+            ORDER BY prj_id ASC"
+    );
+
+    $warmed = 0;
+    $checked = 0;
+    foreach ($slugs as $row) {
+        if ($warmed >= $limit) {
+            break;
+        }
+        $checked++;
+        if (property_translation_is_cached($row['slug'], $lang_code)) {
+            continue;
+        }
+        get_offplan_project_translated($row['slug'], $lang_code);
+        $warmed++;
+        usleep(300000);
+    }
+
+    return ['warmed' => $warmed, 'checked' => $checked, 'total' => count($slugs)];
+}
+
+// No-server-cron daily trigger: call this once from common/footer.php (so it runs on normal
+// site traffic). A plain file marker ("last run date") makes it a no-op — one fast file read,
+// no DB query — on every page view except the first one after midnight; that first visitor's
+// request claims the day by writing today's date, then the actual translation batch runs after
+// the response has already been sent, so it never slows down that visitor's page load.
+// Trade-off vs. a real cron: it only runs on actual traffic, so a day with zero visitors is
+// skipped and simply tried again on the next visit.
+function trigger_daily_property_translation_warmup($limit = 5)
+{
+    static $already_ran_this_request = false;
+    if ($already_ran_this_request || php_sapi_name() === 'cli') {
+        return;
+    }
+    $already_ran_this_request = true;
+
+    $marker = property_translation_cache_dir() . '.daily-warm-marker';
+    $today = date('Y-m-d');
+    if (is_file($marker) && trim((string) @file_get_contents($marker)) === $today) {
+        return;
+    }
+    if (!is_dir(property_translation_cache_dir()) && !@mkdir(property_translation_cache_dir(), 0775, true) && !is_dir(property_translation_cache_dir())) {
+        return;
+    }
+    // Claim today's run first so a second visitor arriving a second later sees today's date
+    // already written and skips straight past the check above instead of running twice.
+    @file_put_contents($marker, $today);
+
+    register_shutdown_function(function () use ($limit) {
+        if (function_exists('fastcgi_finish_request')) {
+            fastcgi_finish_request();
+        } else {
+            if (function_exists('ignore_user_abort')) {
+                ignore_user_abort(true);
+            }
+            while (ob_get_level() > 0) {
+                ob_end_flush();
+            }
+            flush();
+        }
+        warm_property_translations_batch($limit);
+    });
+}
+
 function get_offplan_project_translated($slug, $lang_code = 'ar')
 {
     $base = get_offplan_project($slug);

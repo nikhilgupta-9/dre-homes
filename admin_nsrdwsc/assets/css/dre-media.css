@@ -292,6 +292,14 @@
     width: 34px;
     height: 34px;
 }
+.dre-media-move {
+    width: 100%;
+    justify-content: center !important;
+}
+.dre-media .dre-media-actions .dre-icon-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
 .dre-media .dre-proj-bulk button[hidden] {
     display: none;
 }

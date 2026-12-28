@@ -151,26 +151,31 @@ if (empty($_SESSION['admin_csrf'])) {
    --dd-main:#5f574c, --dd-accent:#ab9889, --dd-ink:#2f2a25, --dd-muted:#7c7268,
    --dd-good:#3f8f6b, --dd-bad:#b9524a. Hardcoded here since this widget sits outside .dre-dash. */
 #dreAiBtnWrap{position:fixed;right:24px;bottom:24px;z-index:1090;font-family:Poppins,Helvetica,sans-serif}
-#dreAiBtnWrap::before{content:'';position:absolute;inset:-8px;border-radius:50%;background:linear-gradient(135deg,#d4af37,#ab9889,#5f574c);opacity:.55;filter:blur(12px);animation:dreAiGlow 2.6s ease-in-out infinite}
-#dreAiRing1,#dreAiRing2{position:absolute;inset:0;border-radius:50%;border:2px solid #d4af37;pointer-events:none;animation:dreAiPing 2.4s cubic-bezier(.3,.6,.3,1) infinite}
-#dreAiRing2{animation-delay:1.2s}
-#dreAiBtn{position:relative;width:64px;height:64px;border-radius:50%;background:linear-gradient(135deg,#6b6153,#ab9889 55%,#d4af37);color:#fff;border:0;box-shadow:0 10px 26px rgba(95,87,76,.55),0 0 0 3px rgba(212,175,55,.35);font-size:26px;display:flex;align-items:center;justify-content:center;cursor:pointer;animation:dreAiFloat 2.4s ease-in-out infinite;transition:transform .2s,box-shadow .2s}
-#dreAiBtn:hover{transform:scale(1.1);box-shadow:0 12px 30px rgba(95,87,76,.65),0 0 0 4px rgba(212,175,55,.5)}
-#dreAiBtn i{position:relative;z-index:1;animation:dreAiTwinkle 2.4s ease-in-out infinite}
-#dreAiBadge{position:absolute;top:-6px;right:-6px;background:linear-gradient(135deg,#d4af37,#b9524a);color:#fff;font-size:10px;font-weight:800;letter-spacing:.3px;line-height:1;padding:4px 7px;border-radius:999px;border:2px solid #fff;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.25);animation:dreAiPop 1.6s ease-in-out infinite}
-#dreAiLabel{position:absolute;right:76px;bottom:18px;background:#2f2a25;color:#fff;font-size:13px;font-weight:700;padding:9px 14px;border-radius:999px;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.28);opacity:0;transform:translateX(10px) scale(.92);transition:opacity .25s,transform .25s;pointer-events:none}
+#dreAiBtn{position:relative;width:60px;height:60px;border-radius:50%;background:#ab9889;color:#fff;border:0;box-shadow:0 8px 20px rgba(171,152,137,.4);font-size:24px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:transform .2s,box-shadow .2s,background .2s}
+#dreAiBtn:hover{background:#967f6d;transform:scale(1.06);box-shadow:0 10px 24px rgba(171,152,137,.5)}
+#dreAiBtn:focus-visible{outline:3px solid #ab9889;outline-offset:3px}
+#dreAiBadge{position:absolute;top:-4px;right:-4px;background:#7c7268;color:#fff;font-size:10px;font-weight:800;letter-spacing:.3px;line-height:1;padding:4px 7px;border-radius:999px;border:2px solid #fff;z-index:2;box-shadow:0 2px 6px rgba(0,0,0,.2)}
+#dreAiLabel{position:absolute;right:72px;bottom:16px;background:#2f2a25;color:#fff;font-size:13px;font-weight:700;padding:9px 14px;border-radius:999px;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.28);opacity:0;transform:translateX(10px) scale(.92);transition:opacity .25s,transform .25s;pointer-events:none}
 #dreAiLabel::after{content:'';position:absolute;right:-5px;top:50%;transform:translateY(-50%) rotate(45deg);width:9px;height:9px;background:#2f2a25}
 #dreAiBtnWrap:hover #dreAiLabel,#dreAiBtnWrap.show-label #dreAiLabel{opacity:1;transform:translateX(0) scale(1)}
-#dreAiBtnWrap.open #dreAiLabel,#dreAiBtnWrap.open #dreAiBadge,#dreAiBtnWrap.open #dreAiRing1,#dreAiBtnWrap.open #dreAiRing2{display:none}
-@keyframes dreAiFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
-@keyframes dreAiGlow{0%,100%{opacity:.4;transform:scale(1)}50%{opacity:.75;transform:scale(1.12)}}
-@keyframes dreAiPop{0%,100%{transform:scale(1)}50%{transform:scale(1.22)}}
-@keyframes dreAiPing{0%{transform:scale(1);opacity:.65}100%{transform:scale(1.55);opacity:0}}
-@keyframes dreAiTwinkle{0%,100%{transform:rotate(0) scale(1)}50%{transform:rotate(12deg) scale(1.15)}}
-#dreAiPanel{position:fixed;right:24px;bottom:98px;z-index:1090;width:400px;max-width:calc(100vw - 32px);height:640px;max-height:calc(100vh - 140px);background:#fdfbf9;border-radius:20px;box-shadow:0 20px 50px rgba(47,42,37,.3),0 0 0 1px rgba(212,175,55,.15);display:none;flex-direction:column;overflow:hidden;font-family:Poppins,Helvetica,sans-serif;border:1px solid rgba(171,152,137,.3);opacity:0;transform:translateY(14px) scale(.97);transition:opacity .22s ease,transform .22s ease}
+#dreAiBtnWrap.open #dreAiLabel,#dreAiBtnWrap.open #dreAiBadge{display:none}
+/* Respect the OS "reduce motion" setting (kept even though the widget itself no longer animates
+   by default, in case that changes again later). */
+@media (prefers-reduced-motion:reduce){
+	#dreAiBtn,#dreAiBadge{animation:none!important}
+}
+#dreAiPanel{position:fixed;right:24px;bottom:92px;z-index:1090;width:400px;max-width:calc(100vw - 32px);height:640px;max-height:calc(100vh - 140px);background:#fdfbf9;border-radius:20px;box-shadow:0 20px 50px rgba(47,42,37,.3),0 0 0 1px rgba(171,152,137,.2);display:none;flex-direction:column;overflow:hidden;font-family:Poppins,Helvetica,sans-serif;border:1px solid rgba(171,152,137,.3);opacity:0;transform:translateY(14px) scale(.97);transition:opacity .22s ease,transform .22s ease}
 #dreAiPanel.open{display:flex;opacity:1;transform:translateY(0) scale(1)}
-#dreAiPanel .dre-ai-head{position:relative;overflow:hidden;background:linear-gradient(135deg,#5f574c,#ab9889 60%,#d4af37);color:#fff;padding:16px 16px 14px;display:flex;align-items:center;justify-content:space-between}
-#dreAiPanel .dre-ai-head::after{content:'';position:absolute;inset:0;background:radial-gradient(120px 60px at 85% 0%,rgba(255,255,255,.35),transparent 70%)}
+/* Small screens: the fixed 400x640 panel used to run off the right edge on a phone-width
+   viewport and leave the launcher button floating over its own header. Below 480px the panel
+   becomes a near full-screen sheet instead, and the launcher moves down to the content width. */
+@media (max-width:480px){
+	#dreAiBtnWrap{right:14px;bottom:14px}
+	#dreAiBtn{width:56px;height:56px;font-size:22px}
+	#dreAiLabel{right:66px;bottom:14px;font-size:12px}
+	#dreAiPanel{right:8px;left:8px;bottom:80px;width:auto;max-width:none;height:auto;max-height:calc(100vh - 100px)}
+}
+#dreAiPanel .dre-ai-head{position:relative;background:#ab9889;color:#fff;padding:16px 16px 14px;display:flex;align-items:center;justify-content:space-between}
 #dreAiPanel .dre-ai-head-l{position:relative;z-index:1;display:flex;align-items:center;gap:10px}
 #dreAiPanel .dre-ai-av{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.4);display:flex;align-items:center;justify-content:center;font-size:16px;flex:none}
 #dreAiPanel .dre-ai-head b{font-size:14.5px;font-weight:700;display:block}
@@ -178,13 +183,13 @@ if (empty($_SESSION['admin_csrf'])) {
 #dreAiPanel .dre-ai-head small::before{content:'';width:7px;height:7px;border-radius:50%;background:#58e6a8;box-shadow:0 0 0 2px rgba(255,255,255,.4)}
 #dreAiPanel .dre-ai-head button{position:relative;z-index:1;background:rgba(255,255,255,.14);border:0;color:#fff;font-size:17px;width:28px;height:28px;border-radius:50%;cursor:pointer;line-height:1;transition:background .15s}
 #dreAiPanel .dre-ai-head button:hover{background:rgba(255,255,255,.28)}
-#dreAiBody{flex:1;overflow-y:auto;padding:16px 14px;background:linear-gradient(180deg,#f6f1ea,#f0e9e0);font-size:13.5px;color:#2f2a25;scroll-behavior:smooth}
+#dreAiBody{flex:1;overflow-y:auto;padding:16px 14px;background:#f6f1ea;font-size:13.5px;color:#2f2a25;scroll-behavior:smooth}
 #dreAiBody .dre-ai-row{display:flex;align-items:flex-end;gap:8px;margin-bottom:14px}
 #dreAiBody .dre-ai-row.me{flex-direction:row-reverse}
-#dreAiBody .dre-ai-ava{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;background:linear-gradient(135deg,#5f574c,#ab9889)}
-#dreAiBody .dre-ai-row.me .dre-ai-ava{background:linear-gradient(135deg,#d4af37,#ab9889)}
+#dreAiBody .dre-ai-ava{width:26px;height:26px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px;color:#fff;background:#5f574c}
+#dreAiBody .dre-ai-row.me .dre-ai-ava{background:#ab9889}
 #dreAiBody .dre-ai-msg{padding:10px 13px;border-radius:16px;max-width:78%;line-height:1.48;box-shadow:0 2px 8px rgba(73,62,50,.06)}
-#dreAiBody .dre-ai-msg.me{background:linear-gradient(135deg,#6b6153,#5f574c);color:#fff;border-bottom-right-radius:5px}
+#dreAiBody .dre-ai-msg.me{background:#5f574c;color:#fff;border-bottom-right-radius:5px}
 #dreAiBody .dre-ai-msg.bot{background:#fff;border:1px solid rgba(171,152,137,.28);color:#2f2a25;border-bottom-left-radius:5px}
 #dreAiBody .dre-ai-msg.bot p{margin:0 0 6px}
 #dreAiBody .dre-ai-msg.bot p:last-child{margin-bottom:0}
@@ -193,7 +198,7 @@ if (empty($_SESSION['admin_csrf'])) {
 #dreAiBody .dre-ai-videos{margin-top:6px;font-size:12px}
 #dreAiBody .dre-ai-videos a{display:block;color:#5f574c;text-decoration:underline;margin-top:2px}
 #dreAiBody .dre-ai-links{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
-#dreAiBody .dre-ai-pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#fff;text-decoration:none;border-radius:999px;padding:6px 13px;background:linear-gradient(135deg,#5f574c,#ab9889);box-shadow:0 3px 8px rgba(95,87,76,.3);transition:filter .15s}
+#dreAiBody .dre-ai-pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:#fff;text-decoration:none;border-radius:999px;padding:6px 13px;background:#5f574c;box-shadow:0 3px 8px rgba(95,87,76,.3);transition:filter .15s}
 #dreAiBody .dre-ai-pill:hover{filter:brightness(1.08);color:#fff}
 /* Confirm/Cancel card for a proposed show/hide change (propose_record_status_change) */
 #dreAiBody .dre-ai-action{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(171,152,137,.14);border:1px dashed rgba(171,152,137,.5);font-size:12px}
@@ -214,7 +219,7 @@ if (empty($_SESSION['admin_csrf'])) {
 #dreAiSug.show{display:block}
 #dreAiSug button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;text-align:left;border:0;background:none;padding:9px 13px;font-size:12.5px;color:#2f2a25;cursor:pointer;border-bottom:1px solid rgba(171,152,137,.18)}
 #dreAiSug button:last-child{border-bottom:0}
-#dreAiSug button:hover,#dreAiSug button.hi{background:rgba(212,175,55,.14)}
+#dreAiSug button:hover,#dreAiSug button.hi{background:rgba(171,152,137,.16)}
 #dreAiSug button b{font-weight:600;font-size:12.5px}
 #dreAiSug button span{font-size:11px;color:var(--dd-muted,#7c7268)}
 #dreAiForm{position:relative;display:flex;align-items:center;gap:6px;border-top:1px solid rgba(171,152,137,.3);padding:10px;background:#fdfbf9}
@@ -223,28 +228,28 @@ if (empty($_SESSION['admin_csrf'])) {
 #dreAiLang{border:1px solid rgba(171,152,137,.4);border-radius:999px;background:#fff;font-size:11px;font-weight:600;color:#5f574c;padding:0 4px;height:30px;flex:none;width:52px}
 #dreAiForm button{background:#5f574c;color:#fff;border:0;border-radius:50%;width:34px;height:34px;cursor:pointer;flex:none;display:flex;align-items:center;justify-content:center;transition:background .15s,transform .15s}
 #dreAiForm button:hover{background:#4a433a;transform:scale(1.05)}
+#dreAiForm button:disabled{opacity:.5;cursor:default;transform:none}
 #dreAiMic.listening{background:#b9524a;animation:dreAiPop 1s ease-in-out infinite}
+@keyframes dreAiPop{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
 </style>
 <div id="dreAiBtnWrap">
-	<span id="dreAiLabel">Ask AI &#10024;</span>
-	<span id="dreAiRing1" aria-hidden="true"></span>
-	<span id="dreAiRing2" aria-hidden="true"></span>
-	<button id="dreAiBtn" aria-label="Ask AI" title="Ask AI"><i class="bi bi-stars"></i></button>
-	<span id="dreAiBadge">AI</span>
+	<span id="dreAiLabel">Ask AI</span>
+	<button id="dreAiBtn" aria-label="Ask AI" aria-haspopup="dialog" aria-expanded="false" title="Ask AI"><i class="bi bi-stars text-light"></i></button>
+	<span id="dreAiBadge" aria-hidden="true">AI</span>
 </div>
-<div id="dreAiPanel" role="dialog" aria-label="Ask AI">
+<div id="dreAiPanel" role="dialog" aria-modal="true" aria-label="Ask AI">
 	<div class="dre-ai-head">
 		<div class="dre-ai-head-l">
-			<span class="dre-ai-av"><i class="bi bi-robot"></i></span>
+			<span class="dre-ai-av" aria-hidden="true"><i class="bi bi-robot"></i></span>
 			<span><b>Ask AI</b><small>Online &mdash; speaks any language</small></span>
 		</div>
 		<button id="dreAiClose" aria-label="Close">&times;</button>
 	</div>
-	<div id="dreAiBody"></div>
+	<div id="dreAiBody" aria-live="polite"></div>
 	<form id="dreAiForm" autocomplete="off">
 		<div id="dreAiSugWrap">
 			<div id="dreAiSug" role="listbox"></div>
-			<input type="text" id="dreAiInput" maxlength="500" autocomplete="off" placeholder="Ask in any language, or tap the mic to speak...">
+			<input type="text" id="dreAiInput" maxlength="500" autocomplete="off" aria-label="Your question" placeholder="Ask in any language, or tap the mic to speak...">
 		</div>
 		<select id="dreAiLang" title="Voice language" aria-label="Voice language">
 			<option value="auto">Auto</option>
@@ -388,13 +393,35 @@ window.dreAiHistory = <?= json_encode(array_values($_SESSION['ai_help_chat'] ?? 
 		var d = add(msg.text, msg.role);
 		if (msg.role === 'bot') { addExtras(d, msg.links, msg.videos, msg.actions); }
 	});
-	btn.onclick = function(){
-		panel.classList.toggle('open');
-		wrap.classList.toggle('open', panel.classList.contains('open'));
+	var sendBtn = form.querySelector('button[type="submit"]');
+	function openPanel(){
+		panel.classList.add('open');
+		wrap.classList.add('open');
 		wrap.classList.remove('show-label');
-		if (panel.classList.contains('open')) { greet(); input.focus(); }
+		btn.setAttribute('aria-expanded', 'true');
+		greet();
+		input.focus();
+	}
+	function closePanel(){
+		panel.classList.remove('open');
+		wrap.classList.remove('open');
+		btn.setAttribute('aria-expanded', 'false');
+		btn.focus();
+	}
+	btn.onclick = function(){
+		if (panel.classList.contains('open')) { closePanel(); } else { openPanel(); }
 	};
-	close.onclick = function(){ panel.classList.remove('open'); wrap.classList.remove('open'); };
+	close.onclick = closePanel;
+	// Esc closes the chat (standard dialog behaviour), and clicking outside the panel/launcher
+	// closes it too, same as any other popover on the admin pages.
+	document.addEventListener('keydown', function(e){
+		if (e.key === 'Escape' && panel.classList.contains('open')) { closePanel(); }
+	});
+	document.addEventListener('click', function(e){
+		if (!panel.classList.contains('open')) { return; }
+		if (panel.contains(e.target) || wrap.contains(e.target)) { return; }
+		closePanel();
+	});
 	// First time this tab sees the widget, pop the "Ask AI" label open on its own for a
 	// few seconds so admins notice it, instead of only showing it on hover.
 	try {
@@ -404,8 +431,11 @@ window.dreAiHistory = <?= json_encode(array_values($_SESSION['ai_help_chat'] ?? 
 			setTimeout(function(){ wrap.classList.remove('show-label'); }, 6000);
 		}
 	} catch (e) {}
+	var asking = false;
 	function ask(q){
-		if (!q) { return; }
+		if (!q || asking) { return; }
+		asking = true;
+		sendBtn.disabled = true;
 		add(q, 'me');
 		input.value = '';
 		var thinking = addTyping();
@@ -421,6 +451,10 @@ window.dreAiHistory = <?= json_encode(array_values($_SESSION['ai_help_chat'] ?? 
 		}).catch(function(){
 			thinking.remove();
 			add('Could not reach the AI assistant. Please try again.', 'bot');
+		}).finally(function(){
+			asking = false;
+			sendBtn.disabled = false;
+			input.focus();
 		});
 	}
 	form.onsubmit = function(e){
@@ -495,7 +529,7 @@ window.dreAiHistory = <?= json_encode(array_values($_SESSION['ai_help_chat'] ?? 
 		mic.onclick = function(){
 			if (listening) { recognizer.stop(); return; }
 			recognizer.lang = (lang.value === 'auto' ? (navigator.language || 'en-US') : lang.value);
-			panel.classList.add('open'); wrap.classList.add('open'); greet();
+			if (!panel.classList.contains('open')) { openPanel(); }
 			try { recognizer.start(); } catch (err) { /* already starting */ }
 		};
 	} else {

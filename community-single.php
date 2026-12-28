@@ -29,6 +29,11 @@ $hero_bg = $data['hero_bg'];
 $loc_img = $data['loc_img'];
 $map_url = $data['map_url'];
 $sub = $data['sub'];
+// A "featured collection" (Waterside Living, Live in Harmony, The Luxe Life — admin's
+// Communities > comm_featured flag) is an editorial grouping of projects across many real
+// communities, not one place, so it has no real About text and no single location to show a
+// map for; the About and Location sections stay for a real community only.
+$is_collection = (string) ($comm['comm_featured'] ?? '') === '1';
 
 $page = [
 	'active' => 'communities',
@@ -73,7 +78,7 @@ include __DIR__ . '/common/header.php';
     </header>
 
     <!-- ===== ABOUT ===== -->
-    <?php if (!empty($comm['comm_long_descp'])): ?>
+    <?php if (!$is_collection && !empty($comm['comm_long_descp'])): ?>
     <section id="about-c" style="padding-top: 70px">
       <div class="wrap dp-about">
         <div class="reveal">
@@ -135,7 +140,7 @@ include __DIR__ . '/common/header.php';
     <?php endif; ?>
 
     <!-- ===== LOCATION ===== -->
-    <?php if ($map_url): ?>
+    <?php if (!$is_collection && $map_url): ?>
     <section id="location" style="padding-top: 20px">
       <div class="wrap">
         <div class="head-row reveal">
@@ -334,7 +339,7 @@ include __DIR__ . '/common/header.php';
     </section>
 
     <!-- ===== OTHER COMMUNITIES ===== -->
-    <?php if (!empty($other_communities)): ?>
+    <?php if (!$is_collection && !empty($other_communities)): ?>
     <section style="padding-top: 20px">
       <div class="wrap">
         <div class="head-row reveal">

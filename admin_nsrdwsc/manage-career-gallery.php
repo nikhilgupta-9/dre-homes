@@ -20,7 +20,7 @@ const MEDIA_IMAGE = ['jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'im
 const MEDIA_IMAGE_MAX = 5 * 1024 * 1024;
 const MEDIA_BATCH = 20;   // pictures per upload; the server accepts at most this many files in one request
 
-$media_sorts = ['newest' => 'Newest first', 'oldest' => 'Oldest first'];
+$media_sorts = ['position' => 'Position on the page', 'newest' => 'Newest first', 'oldest' => 'Oldest first'];
 
 // ---------------------------------------------------------------
 // Filters (all optional, all from the address bar)
@@ -203,10 +203,62 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['media_action'
 			}
 		}
 		$done = $deleted > 0 ? 'deleted-' . $deleted : 'none';
+	} elseif ($token_ok && ($action === 'move_up' || $action === 'move_down') && $ids) {
+		// Swaps this picture's position with the picture right before (or after) it, in page order.
+		$id = $ids[0];
+		$is_ajax = ($_POST['ajax'] ?? '') === '1';
+		$current = media_query($conn, "SELECT career_gallry_id, display_order FROM tbl_career_gallery WHERE career_gallry_id = ?", [$id]);
+		$current = $current ? $current[0] : null;
+		$neighbor = null;
+		if ($current) {
+			$neighbor = $action === 'move_up'
+				? media_query($conn, "SELECT career_gallry_id, display_order FROM tbl_career_gallery WHERE display_order < ? OR (display_order = ? AND career_gallry_id < ?) ORDER BY display_order DESC, career_gallry_id DESC LIMIT 1", [(int) $current['display_order'], (int) $current['display_order'], $id])
+				: media_query($conn, "SELECT career_gallry_id, display_order FROM tbl_career_gallery WHERE display_order > ? OR (display_order = ? AND career_gallry_id > ?) ORDER BY display_order ASC, career_gallry_id ASC LIMIT 1", [(int) $current['display_order'], (int) $current['display_order'], $id]);
+			$neighbor = $neighbor ? $neighbor[0] : null;
+			if ($neighbor) {
+				media_query($conn, "UPDATE tbl_career_gallery SET display_order = ? WHERE career_gallry_id = ?", [(int) $neighbor['display_order'], $id]);
+				media_query($conn, "UPDATE tbl_career_gallery SET display_order = ? WHERE career_gallry_id = ?", [(int) $current['display_order'], (int) $neighbor['career_gallry_id']]);
+				$logger->log('UPDATE', 'tbl_career_gallery', $id, ['display_order' => $current['display_order']], ['display_order' => $neighbor['display_order']], 'Careers gallery: picture moved ' . ($action === 'move_up' ? 'up' : 'down'));
+				$done = 'moved';
+			} else {
+				$done = 'none';
+			}
+		} else {
+			$done = 'none';
+		}
+
+		if ($is_ajax) {
+			// After the swap: $id now holds the neighbor's old position, and the neighbor now holds $id's old position.
+			$edge = media_query($conn, 'SELECT MIN(display_order) AS first_n, MAX(display_order) AS last_n FROM tbl_career_gallery');
+			$edge = $edge ? $edge[0] : ['first_n' => 0, 'last_n' => 0];
+			$moved_new_order = $neighbor ? (int) $neighbor['display_order'] : 0;
+			$swapped_new_order = $neighbor ? (int) $current['display_order'] : 0;
+			while (ob_get_level() > 0) {
+				ob_end_clean();
+			}
+			header('Content-Type: application/json');
+			echo json_encode([
+				'status' => $neighbor ? 'success' : 'error',
+				'moved_id' => $id,
+				'swapped_with_id' => $neighbor ? (int) $neighbor['career_gallry_id'] : 0,
+				'moved_is_first' => $neighbor ? $moved_new_order <= (int) $edge['first_n'] : null,
+				'moved_is_last' => $neighbor ? $moved_new_order >= (int) $edge['last_n'] : null,
+				'swapped_is_first' => $neighbor ? $swapped_new_order <= (int) $edge['first_n'] : null,
+				'swapped_is_last' => $neighbor ? $swapped_new_order >= (int) $edge['last_n'] : null,
+			]);
+			exit;
+		}
 	}
 
 	if ($done !== '') {
-		header('Location: ' . media_url(['done' => $done] + ($action === 'upload' ? ['page' => '', 'sort' => ''] : [])));
+		$redirect_change = ['done' => $done];
+		if ($done === 'moved') {
+			$redirect_change['sort'] = 'position';
+		} elseif ($action === 'upload') {
+			$redirect_change['page'] = '';
+			$redirect_change['sort'] = '';
+		}
+		header('Location: ' . media_url($redirect_change));
 		exit;
 	}
 	if ($notice === '') {
@@ -240,7 +292,7 @@ $offset = ($f_page - 1) * $f_per_page;
 
 $pictures = media_query(
 	$conn,
-	"SELECT m.career_gallry_id AS media_id, m.career_gallry_img AS media_img, m.career_gallry_img_alt_tag AS media_img_alt_tag, m.is_active, m.tstp FROM tbl_career_gallery AS m $where_sql ORDER BY m.career_gallry_id " . ($f_sort === 'oldest' ? 'ASC' : 'DESC') . " LIMIT ?, ?",
+	"SELECT m.career_gallry_id AS media_id, m.career_gallry_img AS media_img, m.career_gallry_img_alt_tag AS media_img_alt_tag, m.display_order, m.is_active, m.tstp FROM tbl_career_gallery AS m $where_sql ORDER BY " . ($f_sort === 'position' ? 'm.display_order ASC, m.career_gallry_id ASC' : ('m.career_gallry_id ' . ($f_sort === 'oldest' ? 'ASC' : 'DESC'))) . " LIMIT ?, ?",
 	array_merge($params, [$offset, $f_per_page])
 ) ?: [];
 
@@ -262,6 +314,8 @@ if (preg_match('/^(uploaded|alts|shown|hidden|deleted)-(\d+)$/', $done, $match))
 	][$match[1]];
 } elseif ($done === 'none') {
 	$notice = 'Nothing was changed.';
+} elseif ($done === 'moved') {
+	$notice = 'Position saved.';
 }
 ?>
 <!--begin::Body-->
@@ -507,13 +561,22 @@ if (preg_match('/^(uploaded|alts|shown|hidden|deleted)-(\d+)$/', $done, $match))
 											<?php endif; ?>
 										</div>
 									<?php else: ?>
+										<?php
+										// So the earliest/latest picture's move button can be disabled (position order, every picture, not just this page or this sort).
+										$pos_first_order = media_query($conn, 'SELECT MIN(display_order) AS n FROM tbl_career_gallery');
+										$pos_last_order = media_query($conn, 'SELECT MAX(display_order) AS n FROM tbl_career_gallery');
+										$pos_first_order = $pos_first_order ? (int) $pos_first_order[0]['n'] : 0;
+										$pos_last_order = $pos_last_order ? (int) $pos_last_order[0]['n'] : 0;
+										?>
 										<div class="dre-media-grid">
 											<?php foreach ($pictures as $row):
 												$id = (int) $row['media_id'];
 												$is_live = $row['is_active'] === '1';
+												$is_pos_first = (int) $row['display_order'] <= $pos_first_order;
+												$is_pos_last = (int) $row['display_order'] >= $pos_last_order;
 												$url = BASE_URL . MEDIA_FOLDER . rawurlencode((string) $row['media_img']);
 											?>
-												<div class="dre-media-card<?= $is_live ? '' : ' is-hidden' ?>">
+												<div class="dre-media-card<?= $is_live ? '' : ' is-hidden' ?>" data-media-id="<?= $id ?>">
 													<div class="dre-media-frame">
 														<a href="<?= media_e($url) ?>" target="_blank" rel="noopener" title="Open the picture"><img src="<?= media_e($url) ?>" alt="<?= media_e($row['media_img_alt_tag']) ?>" loading="lazy" onerror="this.closest('.dre-media-card').classList.add('is-missing'); this.remove()"></a>
 														<i class="bi bi-image dre-media-broken" aria-hidden="true"></i>
@@ -523,6 +586,12 @@ if (preg_match('/^(uploaded|alts|shown|hidden|deleted)-(\d+)$/', $done, $match))
 													<input type="text" name="alt_text[<?= $id ?>]" value="<?= media_e($row['media_img_alt_tag']) ?>" form="mediaGridForm" maxlength="255" class="dre-media-alt<?= trim((string) $row['media_img_alt_tag']) === '' ? ' is-empty' : '' ?>" placeholder="Describe this picture" aria-label="Description of picture <?= $id ?>">
 													<div class="dre-media-actions">
 														<span title="Added"><?= strtotime((string) $row['tstp']) > 0 ? date('d M Y', strtotime($row['tstp'])) : '' ?></span>
+														<form method="post" action="<?= media_e(media_url()) ?>" class="dre-media-move">
+															<input type="hidden" name="csrf" value="<?= media_e($_SESSION['admin_csrf']) ?>">
+															<input type="hidden" name="media_id" value="<?= $id ?>">
+															<button type="submit" name="media_action" value="move_up" class="dre-icon-btn" title="Move earlier" aria-label="Move picture <?= $id ?> earlier"<?= $is_pos_first ? ' disabled' : '' ?>><i class="bi bi-arrow-up"></i></button>
+															<button type="submit" name="media_action" value="move_down" class="dre-icon-btn" title="Move later" aria-label="Move picture <?= $id ?> later"<?= $is_pos_last ? ' disabled' : '' ?>><i class="bi bi-arrow-down"></i></button>
+														</form>
 														<form method="post" action="<?= media_e(media_url()) ?>">
 															<input type="hidden" name="csrf" value="<?= media_e($_SESSION['admin_csrf']) ?>">
 															<input type="hidden" name="media_id" value="<?= $id ?>">
@@ -579,6 +648,7 @@ if (preg_match('/^(uploaded|alts|shown|hidden|deleted)-(\d+)$/', $done, $match))
 								(function () {
 									var maxFiles = <?= MEDIA_BATCH ?>;
 									var maxBytes = <?= MEDIA_IMAGE_MAX ?>;
+									var isPositionSort = <?= $f_sort === 'position' ? 'true' : 'false' ?>;
 
 									// --- Upload: show what was picked, and say straight away what cannot be used ---
 									var files = document.getElementById('mediaFiles');
@@ -717,6 +787,59 @@ if (preg_match('/^(uploaded|alts|shown|hidden|deleted)-(\d+)$/', $done, $match))
 									});
 									refresh();
 									showPicked();
+
+									// --- Reorder: move up/down without reloading the page ---
+									document.querySelectorAll('.dre-media-move').forEach(function (form) {
+										var busy = false;
+										form.addEventListener('submit', function (event) {
+											event.preventDefault();
+											var button = event.submitter;
+											if (busy || !button || button.disabled) {
+												return;
+											}
+											busy = true;
+											var card = form.closest('.dre-media-card');
+											var grid = card.parentNode;
+											var data = new FormData(form);
+											data.set('media_action', button.value);
+											data.append('ajax', '1');
+											fetch(form.action, { method: 'POST', body: data, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+												.then(function (response) { return response.json(); })
+												.then(function (result) {
+													if (result.status !== 'success') {
+														window.alert('That picture could not be moved. Please reload the page and try again.');
+														return;
+													}
+													if (!isPositionSort) {
+														// The grid isn't shown in position order right now; switch to it, keeping the other filters, so the new order is visible.
+														var url = new URL(form.action, window.location.href);
+														url.searchParams.set('sort', 'position');
+														window.location.href = url.toString();
+														return;
+													}
+													var neighborCard = grid.querySelector('.dre-media-card[data-media-id="' + result.swapped_with_id + '"]');
+													if (!neighborCard) {
+														window.location.reload();
+														return;
+													}
+													if (button.value === 'move_up') {
+														grid.insertBefore(card, neighborCard);
+													} else {
+														grid.insertBefore(neighborCard, card);
+													}
+													card.querySelector('[name="media_action"][value="move_up"]').disabled = !!result.moved_is_first;
+													card.querySelector('[name="media_action"][value="move_down"]').disabled = !!result.moved_is_last;
+													neighborCard.querySelector('[name="media_action"][value="move_up"]').disabled = !!result.swapped_is_first;
+													neighborCard.querySelector('[name="media_action"][value="move_down"]').disabled = !!result.swapped_is_last;
+												})
+												.catch(function () {
+													window.alert('That picture could not be moved. Please check your connection and try again.');
+												})
+												.finally(function () {
+													busy = false;
+												});
+										});
+									});
 
 									var notice = document.getElementById('mediaNotice');
 									if (notice && !notice.classList.contains('dre-media-problems')) {

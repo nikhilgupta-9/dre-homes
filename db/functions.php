@@ -4940,12 +4940,16 @@ function get_single_community_data($slug)
 		];
 	}
 
-	// Banner image
+	// Banner image. A column can hold a non-empty but broken filename stub (e.g.
+	// "comm_inner_img_1297_") left over from an upload that never actually saved a file — true
+	// for all three featured collections (Waterside Living, Live in Harmony, The Luxe Life),
+	// which blanked out the hero background until is_file() started gating on the real file.
 	$inner_img = trim((string) $comm['comm_inner_img']);
 	$thumb_img = trim((string) $comm['comm_thumb_img']);
-	if ($inner_img !== '') {
+	$media_dir = dirname(__DIR__) . '/admin_nsrdwsc/assets/media/community/';
+	if ($inner_img !== '' && is_file($media_dir . 'inner/' . $inner_img)) {
 		$hero_bg = BASE_URL_IMG . 'community/inner/' . rawurlencode($inner_img);
-	} elseif ($thumb_img !== '') {
+	} elseif ($thumb_img !== '' && is_file($media_dir . 'thumb/' . $thumb_img)) {
 		$hero_bg = BASE_URL_IMG . 'community/thumb/' . rawurlencode($thumb_img);
 	} else {
 		$hero_bg = BASE_URL . 'assets/img/comm-fallback.jpg';

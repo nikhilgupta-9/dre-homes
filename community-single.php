@@ -59,21 +59,25 @@ include __DIR__ . '/common/header.php';
         <div class="crumbs" role="navigation" aria-label="Breadcrumb">
           <a href="<?= page_link('index') ?>">Home</a><span>/</span><a href="<?= page_link('communities') ?>">Communities</a><span>/</span><span aria-current="page"><?= htmlspecialchars($comm['comm_heading']) ?></span>
         </div>
+        <?php if (!$is_collection): ?>
         <span class="eyebrow">Community · <?= htmlspecialchars($comm['comm_location'] ?: 'Dubai') ?></span>
+        <?php endif; ?>
         <h1 class="serif"><?= highlight_last_word($comm['comm_heading']) ?></h1>
         <p class="sub">
           <?= htmlspecialchars($sub) ?>
         </p>
         <div class="story-cta">
           <a class="btn btn-gold" href="#homes">Explore <?= count($projects) ?> project<?= count($projects) === 1 ? '' : 's' ?> →</a>
-          <a class="btn btn-glass" href="#contact">Talk to an area expert</a>
+          <a class="btn btn-glass" href="#contact">Talk to an Expert</a>
         </div>
+        <?php if (!$is_collection): ?>
         <div class="dp-stats glass reveal">
           <div><small>Projects</small><b><?= count($projects) ?></b></div>
           <div><small>Developers</small><b><?= count($dev_counts) ?></b></div>
           <div><small>Starting from</small><b><?= format_community_price_compact($data['min_price']) ?></b></div>
           <div><small>Location</small><b><?= htmlspecialchars($comm['comm_location'] ?: 'Dubai') ?></b></div>
         </div>
+        <?php endif; ?>
       </div>
     </header>
 

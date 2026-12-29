@@ -4845,9 +4845,11 @@ function get_single_community_data($slug)
 	$projects_raw = db_all("
 			SELECT p.prj_id, p.prj_type_id, p.proj_name_on_card, p.proj_slug, p.prj_thumb_img, p.proj_price, p.proj_bedroom,
 				p.proj_status, p.proj_whatsaapno, p.proj_overview, p.proj_markfeat,
-				d.dev_heading, d.dev_id, d.dev_slug
+				d.dev_heading, d.dev_id, d.dev_slug,
+				c.comm_heading AS prj_comm_heading
 			FROM tbl_proj p
 			LEFT JOIN tbl_developer d ON p.prj_dev_id = d.dev_id
+			LEFT JOIN tbl_community c ON p.prj_comm_id = c.comm_id
 			WHERE p.is_active = '1'
 				AND (p.prj_comm_id = $comm_id OR FIND_IN_SET($comm_id, p.proj_comm_feat))
 			ORDER BY p.proj_markfeat DESC, p.prj_id DESC
@@ -4900,6 +4902,7 @@ function get_single_community_data($slug)
 			'slug' => $p_slug,
 			'url' => $p_url,
 			'developer' => $dev_name,
+			'area' => trim((string) ($p['prj_comm_heading'] ?? '')) ?: $comm['comm_heading'],
 			'image' => $thumb_url,
 			'price_raw' => $raw_price,
 			'price_num' => $num_price,

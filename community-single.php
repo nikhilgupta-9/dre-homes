@@ -282,14 +282,9 @@ include __DIR__ . '/common/header.php';
                 loading="lazy"
               />
               <span class="badge"><?= htmlspecialchars($prj['status']) ?></span>
-              <!-- <span class="oc-loc">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <path
-                    d="M12 2a7 7 0 00-7 7c0 5.3 7 13 7 13s7-7.7 7-13a7 7 0 00-7-7zm0 9.5A2.5 2.5 0 1112 6.5a2.5 2.5 0 010 5z"
-                  ></path>
-                </svg>
-                <?= htmlspecialchars($comm['comm_heading']) ?>
-              </span> -->
+              <?php if ($prj['area'] !== ''): ?>
+              <span class="oc-loc"><?= svg_icon('pin') ?><?= htmlspecialchars($prj['area']) ?></span>
+              <?php endif; ?>
             </a>
             <button type="button" class="oc-fav" data-u="<?= htmlspecialchars($prj['slug']) ?>" aria-pressed="false" aria-label="Save <?= htmlspecialchars($prj['name']) ?> to your wishlist">♡</button>
             <div class="oc-b">

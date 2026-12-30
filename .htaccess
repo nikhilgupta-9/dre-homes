@@ -83,10 +83,12 @@ RewriteRule ^ai/(config|[A-Z][A-Za-z]*)\.php$ - [F,L]
 # URL — a visitor typing /about-us.php should land on /about-us. THE_REQUEST holds what
 # the browser actually asked for, before any of this file's own internal rewrites below,
 # so this only fires on a direct hit and never loops against our own $1.php targets.
-# admin, ajax, ai, and sitemap.php keep working as plain .php — those aren't frontend pages.
+# admin, ajax, ai, images/resize.php (on-demand image resizer, hit directly by <img>
+# tags with a query string) and sitemap.php keep working as plain .php — not frontend pages.
 RewriteCond %{THE_REQUEST} ^[A-Z]{3,9}\s/+(.+?)\.php[\s?] [NC]
 RewriteCond %1 !(^|/)(admin_nsrdwsc|ajax|ai)(/|$) [NC]
 RewriteCond %1 !^(.*/)?(sitemap|index)$ [NC]
+RewriteCond %1 !(^|/)images/resize$ [NC]
 RewriteRule ^ /%1 [R=301,L]
 RewriteRule ^index\.php$ / [R=301,L]
 

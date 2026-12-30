@@ -1171,15 +1171,15 @@ function currency_dropdown_list($key)
  * otherwise JPEG (or PNG when the picture has transparency). Anything it cannot handle (remote URL, missing
  * file, cache folder not writable) comes back unchanged, so the page never breaks.
  */
-function dre_img($url, $max_width = 800)
+/**
+ * Resolve an image URL/path to a relative path under the site root, or null when it
+ * isn't a local, resizable image. Shared by dre_img() and images/cache.php.
+ */
+function dre_img_resolve($url)
 {
-	static $root = null, $cache_ok = null;
-	if ($root === null) {
-		$root = dirname(__DIR__) . '/';
-		$cache_ok = function_exists('imagecreatefromjpeg') && is_dir($root . 'images/cache') && is_writable($root . 'images/cache');
-	}
-	if (!$cache_ok || !is_string($url) || $url === '') {
-		return $url;
+	$root = dirname(__DIR__) . '/';
+	if (!is_string($url) || $url === '') {
+		return null;
 	}
 	$rel = $url;
 	if (strpos($rel, BASE_URL) === 0) {
@@ -1191,107 +1191,148 @@ function dre_img($url, $max_width = 800)
 	}
 	$rel = ltrim(rawurldecode(strtok($rel, '?')), '/');
 	if (preg_match('#^[a-z]+://#i', $rel) || strpos($rel, '..') !== false) {
-		return $url;
+		return null;
 	}
 	$ext = strtolower(pathinfo($rel, PATHINFO_EXTENSION));
 	if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
-		return $url;
+		return null;
 	}
 	$src = $root . $rel;
 	if (!is_file($src)) {
-		return $url;
+		return null;
+	}
+	return $rel;
+}
+
+/**
+ * Resize $rel (already resolved by dre_img_resolve) to $max_width and cache it under
+ * images/cache/, doing the actual decode/resize/encode work. Returns the cache file
+ * name on success, '' when the original should be used as-is, or null on failure.
+ */
+function dre_img_generate($rel, $max_width)
+{
+	$root = dirname(__DIR__) . '/';
+	$src = $root . $rel;
+	if (!is_file($src)) {
+		return null;
 	}
 	$webp = function_exists('imagewebp');
 	$key = md5($rel . '|' . filemtime($src) . '|' . (int) $max_width);
 	$dir = $root . 'images/cache/';
-	$name = '';
-	foreach ($webp ? ['webp'] : ['jpg', 'png'] as $try) {
-		if (is_file($dir . $key . '.' . $try)) {
-			$name = $key . '.' . $try;
-			break;
+
+	$info = @getimagesize($src);
+	// Skip very large pictures: decoding them needs more memory than a page request should use
+	if (!$info || $info[0] * $info[1] > 30000000) {
+		return null;
+	}
+	if ($info[2] === IMAGETYPE_WEBP && $info[0] <= $max_width) {
+		return null;
+	}
+	if ($info[2] === IMAGETYPE_PNG) {
+		$im = @imagecreatefrompng($src);
+	} elseif ($info[2] === IMAGETYPE_JPEG) {
+		$im = @imagecreatefromjpeg($src);
+	} elseif (defined('IMAGETYPE_WEBP') && $info[2] === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) {
+		$im = @imagecreatefromwebp($src);
+	} else {
+		$im = false;
+	}
+	if (!$im) {
+		return null;
+	}
+	imagepalettetotruecolor($im);
+	if ($info[0] > $max_width) {
+		// imagecopyresampled works on every PHP build; imagescale() fails on some of them.
+		$height = max(1, (int) round($info[1] * $max_width / $info[0]));
+		$scaled = imagecreatetruecolor((int) $max_width, $height);
+		imagealphablending($scaled, false);
+		imagesavealpha($scaled, true);
+		if (imagecopyresampled($scaled, $im, 0, 0, 0, 0, (int) $max_width, $height, $info[0], $info[1])) {
+			imagedestroy($im);
+			$im = $scaled;
+		} else {
+			imagedestroy($scaled);
 		}
 	}
-	$out = $dir . $name;
-	if ($name === '') {
-		$info = @getimagesize($src);
-		// Skip very large pictures: decoding them needs more memory than a page request should use
-		if (!$info || $info[0] * $info[1] > 30000000) {
-			return $url;
-		}
-		if ($info[2] === IMAGETYPE_WEBP && $info[0] <= $max_width) {
-			return $url;
-		}
+	imagealphablending($im, false);
+	imagesavealpha($im, true);
+	$type = 'webp';
+	if (!$webp) {
+		// JPEG has no transparency, so a PNG that uses it stays a PNG
+		$type = 'jpg';
 		if ($info[2] === IMAGETYPE_PNG) {
-			$im = @imagecreatefrompng($src);
-		} elseif ($info[2] === IMAGETYPE_JPEG) {
-			$im = @imagecreatefromjpeg($src);
-		} elseif (defined('IMAGETYPE_WEBP') && $info[2] === IMAGETYPE_WEBP && function_exists('imagecreatefromwebp')) {
-			$im = @imagecreatefromwebp($src);
-		} else {
-			$im = false;
-		}
-		if (!$im) {
-			return $url;
-		}
-		imagepalettetotruecolor($im);
-		if ($info[0] > $max_width) {
-			// imagecopyresampled works on every PHP build; imagescale() fails on some of them.
-			$height = max(1, (int) round($info[1] * $max_width / $info[0]));
-			$scaled = imagecreatetruecolor((int) $max_width, $height);
-			imagealphablending($scaled, false);
-			imagesavealpha($scaled, true);
-			if (imagecopyresampled($scaled, $im, 0, 0, 0, 0, (int) $max_width, $height, $info[0], $info[1])) {
-				imagedestroy($im);
-				$im = $scaled;
-			} else {
-				imagedestroy($scaled);
-			}
-		}
-		imagealphablending($im, false);
-		imagesavealpha($im, true);
-		$type = 'webp';
-		if (!$webp) {
-			// JPEG has no transparency, so a PNG that uses it stays a PNG
-			$type = 'jpg';
-			if ($info[2] === IMAGETYPE_PNG) {
-				$probe = imagescale($im, 24, 24, IMG_NEAREST_NEIGHBOUR);
-				imagealphablending($probe, false);
-				for ($y = 0; $y < 24 && $type === 'jpg'; $y++) {
-					for ($x = 0; $x < 24; $x++) {
-						if ((imagecolorat($probe, $x, $y) >> 24) & 0x7F) {
-							$type = 'png';
-							break;
-						}
+			$probe = imagescale($im, 24, 24, IMG_NEAREST_NEIGHBOUR);
+			imagealphablending($probe, false);
+			for ($y = 0; $y < 24 && $type === 'jpg'; $y++) {
+				for ($x = 0; $x < 24; $x++) {
+					if ((imagecolorat($probe, $x, $y) >> 24) & 0x7F) {
+						$type = 'png';
+						break;
 					}
 				}
-				imagedestroy($probe);
 			}
-		}
-		$name = $key . '.' . $type;
-		$out = $dir . $name;
-		$tmp = $out . '.' . getmypid() . '.tmp';
-		if ($type === 'webp') {
-			$saved = @imagewebp($im, $tmp, 80);
-		} elseif ($type === 'jpg') {
-			imageinterlace($im, true);
-			$saved = @imagejpeg($im, $tmp, 80);
-		} else {
-			$saved = @imagepng($im, $tmp, 9);
-		}
-		imagedestroy($im);
-		if (!$saved || !@rename($tmp, $out)) {
-			@unlink($tmp);
-			return $url;
-		}
-		// Keep the original when the copy did not come out smaller
-		if (filesize($out) >= filesize($src) && $info[0] <= $max_width) {
-			@file_put_contents($out . '.skip', '');
+			imagedestroy($probe);
 		}
 	}
-	if (is_file($out . '.skip')) {
+	$name = $key . '.' . $type;
+	$out = $dir . $name;
+	$tmp = $out . '.' . getmypid() . '.tmp';
+	if ($type === 'webp') {
+		$saved = @imagewebp($im, $tmp, 80);
+	} elseif ($type === 'jpg') {
+		imageinterlace($im, true);
+		$saved = @imagejpeg($im, $tmp, 80);
+	} else {
+		$saved = @imagepng($im, $tmp, 9);
+	}
+	imagedestroy($im);
+	if (!$saved || !@rename($tmp, $out)) {
+		@unlink($tmp);
+		return null;
+	}
+	// Keep the original when the copy did not come out smaller
+	if (filesize($out) >= filesize($src) && $info[0] <= $max_width) {
+		@unlink($out);
+		@file_put_contents($dir . $key . '.skip', '');
+		return '';
+	}
+	return $name;
+}
+
+/**
+ * Build a (possibly resized) image URL. When no cached copy exists yet, this returns
+ * images/cache.php?src=...&w=..., which generates and caches the file on the first
+ * browser request for it instead of blocking the page's own PHP request — pages with
+ * many images (e.g. a developer with 100+ projects) stay fast even on a cold cache,
+ * because the resize work is spread across the browser's parallel image requests.
+ */
+function dre_img($url, $max_width = 800)
+{
+	static $root = null, $cache_ok = null;
+	if ($root === null) {
+		$root = dirname(__DIR__) . '/';
+		$cache_ok = function_exists('imagecreatefromjpeg') && is_dir($root . 'images/cache') && is_writable($root . 'images/cache');
+	}
+	if (!$cache_ok) {
 		return $url;
 	}
-	return BASE_URL . 'images/cache/' . $name;
+	$rel = dre_img_resolve($url);
+	if ($rel === null) {
+		return $url;
+	}
+	$src = $root . $rel;
+	$webp = function_exists('imagewebp');
+	$key = md5($rel . '|' . filemtime($src) . '|' . (int) $max_width);
+	$dir = $root . 'images/cache/';
+	foreach ($webp ? ['webp'] : ['jpg', 'png'] as $try) {
+		if (is_file($dir . $key . '.' . $try)) {
+			return BASE_URL . 'images/cache/' . $key . '.' . $try;
+		}
+	}
+	if (is_file($dir . $key . '.skip')) {
+		return $url;
+	}
+	return BASE_URL . 'images/resize.php?src=' . rawurlencode($rel) . '&w=' . (int) $max_width;
 }
 
 /** Get local image dimensions for stable image layout, with caller-provided fallbacks. */

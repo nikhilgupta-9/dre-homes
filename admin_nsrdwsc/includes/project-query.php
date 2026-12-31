@@ -24,6 +24,7 @@ $f_seo = in_array($_GET['seo'] ?? '', ['good', 'ok', 'bad', 'none'], true) ? $_G
 $f_dev = max(0, (int) ($_GET['dev'] ?? 0));
 $f_comm = max(0, (int) ($_GET['comm'] ?? 0));
 $f_missing = isset($_GET['missing']) && is_string($_GET['missing']) && isset($proj_missing[$_GET['missing']]) ? $_GET['missing'] : '';
+$f_arabic = in_array($_GET['arabic'] ?? '', ['done', 'pending'], true) ? $_GET['arabic'] : '';
 $f_sort = isset($_GET['sort']) && is_string($_GET['sort']) && isset($proj_sorts[$_GET['sort']]) ? $_GET['sort'] : 'newest';
 $f_search = isset($_GET['q']) && is_string($_GET['q']) ? trim(mb_substr($_GET['q'], 0, 100)) : '';
 $f_per_page = (int) ($_GET['per'] ?? 25);
@@ -35,10 +36,10 @@ $f_page = max(1, (int) ($_GET['page'] ?? 1));
 // Address of this page with the current filters, with some of them changed.
 function proj_url(array $change = [])
 {
-	global $f_seo, $f_source, $f_type, $f_status, $f_home, $f_sync, $f_dev, $f_comm, $f_missing, $f_sort, $f_search, $f_per_page, $f_page;
+	global $f_seo, $f_source, $f_type, $f_status, $f_home, $f_sync, $f_dev, $f_comm, $f_missing, $f_arabic, $f_sort, $f_search, $f_per_page, $f_page;
 	$params = array_merge([
 		'type' => $f_type ?: '', 'status' => $f_status, 'home' => $f_home, 'sync' => $f_sync, 'source' => $f_source, 'seo' => $f_seo, 'dev' => $f_dev ?: '', 'comm' => $f_comm ?: '',
-		'missing' => $f_missing, 'sort' => $f_sort === 'newest' ? '' : $f_sort, 'q' => $f_search,
+		'missing' => $f_missing, 'arabic' => $f_arabic, 'sort' => $f_sort === 'newest' ? '' : $f_sort, 'q' => $f_search,
 		'per' => $f_per_page === 25 ? '' : $f_per_page, 'page' => $f_page === 1 ? '' : $f_page,
 	], $change);
 	$params = array_filter($params, function ($value) {

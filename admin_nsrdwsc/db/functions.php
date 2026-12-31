@@ -1391,3 +1391,42 @@ function google_inspect_url($url)
 	$coverage_state = (string) ($status['coverageState'] ?? '');
 	return ['ok' => $verdict === 'PASS', 'verdict' => $verdict, 'coverage_state' => $coverage_state, 'message' => $coverage_state !== '' ? $coverage_state : $verdict];
 }
+
+/* ---- Off-plan Arabic translation status (Admin > Projects list) ----
+   The website self-warms /property/ar/<slug> in the background (db/functions.php,
+   warm_property_translations_batch(), 5 projects/day). This only reads whether a project's
+   cache file already exists — it does not call the translation API or check the content hash,
+   so a project whose details changed after it was cached still shows as "done" here (the next
+   real page visit re-translates it; this badge is just "has a page ever been built"). */
+function property_arabic_cache_dir()
+{
+	return __DIR__ . '/../assets/media/property/translations/';
+}
+
+// slug => true/false, for a batch of slugs at once (one is_file() each, no DB or API calls).
+function get_property_arabic_status_map(array $slugs)
+{
+	$done = get_property_arabic_done_slugs();
+	$status = [];
+	foreach ($slugs as $slug) {
+		$safe = preg_replace('/[^a-z0-9\-]/i', '', (string) $slug);
+		$status[$slug] = $safe !== '' && isset($done[$safe]);
+	}
+	return $status;
+}
+
+// Every slug (lowercased-safe form, as used in the cache file name) that already has a built
+// Arabic page, read with one directory scan instead of one is_file() call per project — used
+// by the "Arabic" filter and its done/pending counts on the projects list (Admin > Projects).
+function get_property_arabic_done_slugs()
+{
+	static $done = null;
+	if ($done !== null) {
+		return $done;
+	}
+	$done = [];
+	foreach (glob(property_arabic_cache_dir() . '*-ar.json') ?: [] as $file) {
+		$done[basename($file, '-ar.json')] = true;
+	}
+	return $done;
+}

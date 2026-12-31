@@ -981,6 +981,15 @@ body.menu-open .dock {
   border: 1px solid var(--stroke);
   z-index: 2;
 }
+.badge-new {
+  background: linear-gradient(120deg, #d4af6a, #a9792e);
+  color: #1a140a;
+  border-color: transparent;
+}
+.oc-newest {
+  outline: 1.5px solid rgba(212, 175, 106, 0.55);
+  outline-offset: -1.5px;
+}
 .feature .info {
   padding: 20px 10px 8px;
   display: flex;

@@ -8,6 +8,13 @@
 $gsc_status = get_gsc_status_map($conn, array_map(function ($row) use ($proj_url_prefix) {
 	return BASE_URL_HOME . ($proj_url_prefix[(int) $row['prj_type_id']] ?? 'property/') . $row['proj_slug'];
 }, $projects));
+
+// Off-plan only (/property/ar/<slug>, warmed 5/day — see property_arabic_cache_dir()).
+$arabic_status = get_property_arabic_status_map(array_map(function ($row) {
+	return $row['proj_slug'];
+}, array_filter($projects, function ($row) {
+	return in_array((int) $row['prj_type_id'], [1, 4], true);
+})));
 ?>
 <div class="dre-glass dre-leads-list" id="projResults">
 	<div class="dre-h">
@@ -86,6 +93,9 @@ $gsc_status = get_gsc_status_map($conn, array_map(function ($row) use ($proj_url
 							<?php if ($row['is_home_hero'] === '1'): ?><span class="dre-pill dre-pill-hero" title="Shown in the homepage hero banner"><i class="bi bi-stars"></i> Hero</span><?php endif; ?>
 								<?php if ($has_seo): $seo_level = $row['seo_score'] === null ? 'none' : ((int) $row['seo_score'] > 70 ? 'good' : ((int) $row['seo_score'] > 40 ? 'ok' : 'bad')); ?><span class="dre-seo-pill is-<?= $seo_level ?>" title="SEO check of the project form<?= $row['seo_score'] === null ? ': open the project and save it once to get a score' : ' (score ' . (int) $row['seo_score'] . ' of 100)' ?>"><i></i> SEO: <?= proj_e($seo_levels[$seo_level][0]) ?></span><?php endif; ?>
 								<?php if (!empty($row['genie_id'])): ?><span class="dre-pill dre-pill-genie" title="This project was imported from GenieMap"><i class="bi bi-geo-alt-fill"></i> Imported from GenieMap</span><?php endif; ?>
+								<?php if ($type_id === 1 || $type_id === 4): $ar_done = $arabic_status[$row['proj_slug']] ?? false; ?>
+									<span class="dre-pill <?= $ar_done ? 'dre-pill-ar-done' : 'dre-pill-ar-pending' ?>" title="<?= $ar_done ? 'Arabic page (/property/ar/...) is already built' : 'Arabic page not built yet &mdash; the site warms 5 new off-plan projects a day automatically' ?>"><i class="bi bi-<?= $ar_done ? 'check-circle-fill' : 'hourglass-split' ?>"></i> Arabic: <?= $ar_done ? 'Done' : 'Pending' ?></span>
+								<?php endif; ?>
 							</div>
 						</div>
 					</div>

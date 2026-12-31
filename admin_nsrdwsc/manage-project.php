@@ -261,7 +261,7 @@ if ($push_message === 'push_success') {
 								<!-- Search and filters: one row (search, status, developer, sort); the rest under "More filters" -->
 								<?php
 								// Filters inside "More filters", and the chips that show every active filter with its own remove link
-								$adv_active = count(array_filter([$f_comm > 0, $f_missing !== '', $f_sync !== '', $f_seo !== '', $f_source !== '', $f_per_page !== 25, $f_home !== '']));
+								$adv_active = count(array_filter([$f_comm > 0, $f_missing !== '', $f_sync !== '', $f_seo !== '', $f_source !== '', $f_per_page !== 25, $f_home !== '', $f_arabic !== '']));
 								$filter_chips = [];
 								if ($f_search !== '') $filter_chips[] = ['Search: “' . $f_search . '”', ['q' => '']];
 								if ($f_status !== '') $filter_chips[] = [$f_status === 'active' ? 'Live' : 'Hidden', ['status' => '']];
@@ -272,11 +272,12 @@ if ($push_message === 'push_success') {
 									if ($f_comm === (int) $option['comm_id']) $filter_chips[] = ['Community: ' . $option['comm_heading'], ['comm' => '']];
 								}
 								if ($f_missing !== '') $filter_chips[] = ['Missing: ' . $proj_missing[$f_missing], ['missing' => '']];
+									if ($f_arabic !== '') $filter_chips[] = ['Arabic: ' . ($f_arabic === 'done' ? 'Done' : 'Pending'), ['arabic' => '']];
 								if ($f_sync !== '') $filter_chips[] = [$f_sync === 'pushed' ? 'In the app' : 'Not in the app', ['sync' => '']];
 								if ($has_seo && $f_seo !== '' && isset($seo_levels[$f_seo])) $filter_chips[] = ['SEO: ' . $seo_levels[$f_seo][0], ['seo' => '']];
 								if ($f_source !== '') $filter_chips[] = ['From GenieMap', ['source' => '']];
 								if ($f_home !== '') $filter_chips[] = ['On the homepage', ['home' => '']];
-								$clear_all = ['q' => '', 'status' => '', 'home' => '', 'sync' => '', 'source' => '', 'seo' => '', 'dev' => '', 'comm' => '', 'missing' => '', 'sort' => '', 'per' => '', 'page' => ''];
+								$clear_all = ['q' => '', 'status' => '', 'home' => '', 'sync' => '', 'source' => '', 'seo' => '', 'dev' => '', 'comm' => '', 'missing' => '', 'arabic' => '', 'sort' => '', 'per' => '', 'page' => ''];
 								?>
 								<form method="get" action="<?= BASE_URL ?>manage-project.php" class="dre-glass dre-leads-filter dre-proj-filter<?= $adv_active ? ' is-open' : '' ?>" id="projFilter">
 									<?php if ($f_type): ?><input type="hidden" name="type" value="<?= $f_type ?>"><?php endif; ?>
@@ -377,6 +378,14 @@ if ($push_message === 'push_success') {
 									</label>
 									<label class="dre-pf-adv dre-proj-check">
 										<input type="checkbox" name="home" value="1" <?= $f_home !== '' ? 'checked' : '' ?>> On the homepage only
+									</label>
+									<label class="dre-pf-adv" title="Off Plan and Commercial only — the site warms 5 untranslated ones a day (see common/footer.php)">
+										<span>Arabic page (/property/ar/...)</span>
+										<select name="arabic">
+											<option value="">Any</option>
+											<option value="done" <?= $f_arabic === 'done' ? 'selected' : '' ?>>Done (<?= number_format($arabic_done_total) ?>)</option>
+											<option value="pending" <?= $f_arabic === 'pending' ? 'selected' : '' ?>>Pending (<?= number_format($arabic_pending_total) ?>)</option>
+										</select>
 									</label>
 								</form>
 

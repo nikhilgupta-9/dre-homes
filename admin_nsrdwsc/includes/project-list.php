@@ -62,6 +62,16 @@ if ($f_comm > 0) {
 if ($f_missing !== '') {
 	$where[] = $missing_sql[$f_missing];
 }
+// Arabic page (/property/ar/<slug>) only exists for off-plan (type 1) and commercial (type 4)
+// projects — see get_property_arabic_done_slugs() (file-based cache, no extra table).
+$arabic_done_slugs = get_property_arabic_done_slugs();
+if ($f_arabic !== '') {
+	$where[] = 'tp.prj_type_id IN (1, 4)';
+	$done_list = $arabic_done_slugs ? "'" . implode("','", array_map(function ($slug) use ($conn) {
+		return mysqli_real_escape_string($conn, $slug);
+	}, array_keys($arabic_done_slugs))) . "'" : "''";
+	$where[] = $f_arabic === 'done' ? "tp.proj_slug IN ($done_list)" : "tp.proj_slug NOT IN ($done_list)";
+}
 $where_sql = 'WHERE ' . implode(' AND ', $where);
 
 $type_counts = [];
@@ -72,6 +82,13 @@ $count_all = array_sum($type_counts);
 // How many GenieMap projects there are in all, for the quick filter beside the tabs.
 $genie_total = $has_genie ? (int) ((proj_query($conn, 'SELECT COUNT(*) AS n FROM tbl_geniemap_import gm JOIN tbl_proj tp ON tp.prj_id = gm.prj_id WHERE tp.prj_type_id IN (1, 2, 3, 4)') ?: [['n' => 0]])[0]['n']) : 0;
 $total = $f_type ? ($type_counts[$f_type] ?? 0) : $count_all;
+
+// Done/pending counts for the "Arabic" filter's own options — always of every off-plan +
+// commercial project (ignores the other filters above), so the two numbers always add up to
+// the true total and the admin can see at a glance how many pages exist overall.
+$arabic_eligible_slugs = array_column(proj_query($conn, "SELECT proj_slug FROM tbl_proj WHERE prj_type_id IN (1, 4)") ?: [], 'proj_slug');
+$arabic_done_total = count(array_intersect($arabic_eligible_slugs, array_keys($arabic_done_slugs)));
+$arabic_pending_total = count($arabic_eligible_slugs) - $arabic_done_total;
 
 $list_where_sql = $where_sql . ($f_type ? ' AND tp.prj_type_id = ' . $f_type : '');
 $order_sql = [
@@ -101,4 +118,4 @@ $stat = $stat ? $stat[0] : ['total' => 0, 'active' => 0, 'hidden' => 0, 'home' =
 $developer_options = proj_query($conn, "SELECT d.dev_id, d.dev_heading FROM tbl_developer d WHERE d.dev_id IN (SELECT prj_dev_id FROM tbl_proj WHERE prj_type_id IN (1, 2, 3, 4)) ORDER BY d.dev_heading") ?: [];
 $community_options = proj_query($conn, "SELECT c.comm_id, c.comm_heading FROM tbl_community c WHERE c.comm_id IN (SELECT prj_comm_id FROM tbl_proj WHERE prj_type_id IN (1, 2, 3, 4)) ORDER BY c.comm_heading") ?: [];
 
-$filters_on = $f_search !== '' || $f_status !== '' || $f_home !== '' || $f_sync !== '' || $f_source !== '' || $f_seo !== '' || $f_dev > 0 || $f_comm > 0 || $f_missing !== '';
+$filters_on = $f_search !== '' || $f_status !== '' || $f_home !== '' || $f_sync !== '' || $f_source !== '' || $f_seo !== '' || $f_dev > 0 || $f_comm > 0 || $f_missing !== '' || $f_arabic !== '';

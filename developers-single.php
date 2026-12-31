@@ -350,7 +350,7 @@
               ?>
               <?php if ($idx >= 12): ?><template data-list-item><?php endif; ?>
               <article
-                class="oc"
+                class="oc<?= $idx === 0 ? ' oc-newest' : '' ?>"
                 data-c="<?= htmlspecialchars($prj['community']) ?>"
                 data-p="<?= $prj['price_num'] ?>"
                 <?php if ($prj['bmin'] !== null): ?>data-bmin="<?= $prj['bmin'] ?>"<?php endif; ?>
@@ -367,7 +367,7 @@
                     loading="lazy"
                     decoding="async"
                   />
-                  <span class="badge"><?= htmlspecialchars($prj['status']) ?></span>
+                  <?php if ($idx === 0): ?><span class="badge badge-new">Newest launch</span><?php else: ?><span class="badge"><?= htmlspecialchars($prj['status']) ?></span><?php endif; ?>
                   <span class="oc-loc">
                     <svg viewBox="0 0 24 24" fill="currentColor">
                       <path

@@ -424,6 +424,14 @@
         background: linear-gradient(135deg, #c9962f, #e8c477);
         color: #3a2c06;
     }
+    .dre-pill-ar-done {
+        background: rgba(63, 143, 107, 0.16);
+        color: #2c7353;
+    }
+    .dre-pill-ar-pending {
+        background: rgba(201, 150, 47, 0.16);
+        color: #8a6414;
+    }
     .dre-empty {
         padding: 22px 0;
         color: var(--dd-muted);
